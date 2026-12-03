@@ -35,7 +35,8 @@ Alles läuft lokal in deinem Browser. Es werden keine Modelle oder Daten ins Int
 1. Das Projekt als ZIP herunterladen (auf GitHub: **Code → Download ZIP**) und in einen Ordner entpacken, z. B. `C:\Druck-Konfigurator`.
 2. Starten – zwei Möglichkeiten:
    - **Normal:** Doppelklick auf **`index.html`**. Alles funktioniert; die Filament-Belegung trägst du einmal im Export-Dialog ein (siehe [Kapitel 9](#9-3mf-für-orcaslicer-speichern)).
-   - **Mit Live-Abfrage** (nur Rinkhals/Moonraker, braucht Python): unter Windows Doppelklick auf **`Konfigurator starten.cmd`**; unter Linux/Mac im Projektordner `./konfigurator-starten.sh` ausführen (öffnet den Browser selbst, Port 8765; alternativ `python3 tools/serve.py` und `http://127.0.0.1:8765` öffnen). Es öffnet sich ein schwarzes Fenster bzw. das Terminal (lokaler Webserver) und der Browser mit dem Tool. Das Fenster offen lassen, solange du das Tool benutzt. Der Server ist nur auf deinem PC erreichbar. Direkt geöffnet (`index.html`) blockiert der Browser die Antworten der Drucker.
+   - **Mit Live-Abfrage** (nur Rinkhals/Moonraker, braucht Python): unter Windows Doppelklick auf **`Konfigurator starten.cmd`**; unter macOS Doppelklick auf **`Konfigurator starten.command`**; unter Linux im Projektordner `./konfigurator-starten.sh` ausführen (beide öffnen den Browser selbst, Port 8765; alternativ `python3 tools/serve.py` und `http://127.0.0.1:8765` öffnen). Es öffnet sich ein schwarzes Fenster bzw. das Terminal (lokaler Webserver) und der Browser mit dem Tool. Das Fenster offen lassen, solange du das Tool benutzt. Der Server ist nur auf deinem PC erreichbar. Direkt geöffnet (`index.html`) blockiert der Browser die Antworten der Drucker.
+     - **macOS, erster Start:** Blockiert der Mac die heruntergeladene Datei, unter **Systemeinstellungen → Datenschutz & Sicherheit** auf **Dennoch öffnen** klicken. Meldet er fehlende Zugriffsrechte, einmal im Terminal im Projektordner `chmod +x "Konfigurator starten.command"` ausführen.
 
 > Deine eigenen Filamentwerte speichert der Browser getrennt je Startart. Bleib deshalb bei einer Startart – oder übertrage die Werte über **Profile → Profile exportieren/importieren**.
 
@@ -245,6 +246,12 @@ Der Knopf **„3MF für OrcaSlicer speichern“** direkt oben im Datenblatt (ode
 
 In der Datei stehen: Druckerprofil aus der Vorlage, die berechneten Filament- und Prozesswerte (auch Lüfter in der ersten Schicht und Z-Hop je Filament sowie die Beschleunigung, wenn das Datenblatt eine vorgibt). Der **Rückzug** bleibt beim Orca-Standard: Er hängt von Filament, Temperatur und Extruder ab, und das Orca-Filamentprofil des Slots bringt passende Werte mit, die Stützen, je Teil der Slot und abweichende Werte als **Objekt-Einstellung**. Mehrere Teile werden nebeneinander aufs Bett gelegt; passt nicht alles, kommt eine weitere Platte dazu.
 
+> **Seitenlüfter:** Bei TPU, PETG, ABS und ASA schreibt das Tool 0 %, bei PLA bleibt der Wert des Orca-Profils. *Bekannte Grenze:* allgemeiner Startwert, nicht gemessen. Zeigt PETG danach schlechte Überhänge oder Brücken, den Lüfter in Orca leicht anheben.
+
+> **Drucker mit mehreren Druckköpfen (z. B. Snapmaker U1):** Geschwindigkeiten und Beschleunigungen schreibt das Tool für jeden Kopf mit denselben Werten. Bei verschiedenen Materialien bekommt der U1 Leerfahrt und erste Schicht je Kopf; Beschleunigung, Brücken und Überhänge gelten je Teil. *Bekannte Grenzen:* Bei Druckern mit einem Kopf gelten Leerfahrt und erste Schicht des Hauptteils für alle Teile. Teilen sich verschiedene Materialien einen Slot, gilt das erste. Die Leerfahrt-Beschleunigung (und damit der Reinigungsturm) bleibt beim Orca-Profil. Geprüft mit der Orca-CLI 2.5.3, nicht in der Oberfläche.
+
+> **Stützen:** „Nur kritische Bereiche“ schreibt das Tool als **aus**, weil OrcaSlicer 2.5.3 sonst an schrägen Überhängen keine Stützen erzeugt. Der Schwellenwinkel wird auf Orcas Zählweise (von der Waagerechten) umgerechnet. Prüfe vor dem Druck in der Schichtvorschau, ob die Stützen da sind.
+
 > Die **Schichthöhe** gilt in Orca für die ganze Platte. Empfiehlt das Tool für einzelne Teile eine andere, steht das als Hinweis im Dialog.
 
 ---
@@ -298,7 +305,7 @@ Ist eine Platte größer als dein Bett, erscheint ein Hinweis.
 | Problem | Lösung |
 |---|---|
 | Fehlermeldung beim Laden nach einem Update, z. B. „… is not defined“ | Der Browser hat alte Dateien gespeichert. Einmal **Strg + F5** drücken. |
-| „Drucker antwortet nicht“ | IP prüfen (Profile → Drucker-Verbindung → Testen), Drucker eingeschaltet und im selben Netz? Das Tool muss über `Konfigurator starten.cmd` (Linux/Mac: `konfigurator-starten.sh`) laufen. Der Kobra S1 antwortet manchmal langsam – **Vom Drucker laden** erneut klicken. |
+| „Drucker antwortet nicht“ | IP prüfen (Profile → Drucker-Verbindung → Testen), Drucker eingeschaltet und im selben Netz? Das Tool muss über `Konfigurator starten.cmd` (macOS: `Konfigurator starten.command`, Linux: `konfigurator-starten.sh`) laufen. Der Kobra S1 antwortet manchmal langsam – **Vom Drucker laden** erneut klicken. |
 | „Python wurde nicht gefunden“ | Python installieren (beim Setup „Add python.exe to PATH“ anhaken) oder `index.html` direkt öffnen. |
 | Menüpunkt „3MF für OrcaSlicer“ ist grau | Zuerst ein Modell laden und die 0,4-mm-Düse wählen. |
 | Werte in Orca weichen ab | Die 3MF über **Datei → Projekt öffnen** laden (nicht als Modell importieren – dann übernimmt Orca nur die Geometrie). |

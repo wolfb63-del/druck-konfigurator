@@ -114,7 +114,7 @@ const MU_FIXED = {
   'Vermeiden: zuerst Modell drehen': 'Avoid: rotate the model first', 'Ja – Baumstützen': 'Yes – tree supports',
   'Vor dem Druck die Schichtvorschau prüfen: Die Oberseite darf keine freien Bahnen oder Löcher zeigen.': 'Check the layer preview before printing: the top must not show any lines hanging in mid-air or holes.',
   'Noch keine STL geladen. In der Slicer-Vorschau die Überhangfarbe prüfen.': 'No STL loaded yet. Check the overhang coloring in the slicer preview.',
-  'einschalten.': '.', 'und': 'and', 'aktivieren.': '.', 'Typ: Baum (automatisch)': 'Set type: Tree (auto)', 'nur kritische Bereiche': 'enable Support critical regions only',
+  'einschalten.': '.', 'und': 'and', 'aktivieren.': '.', 'Typ: Baum (automatisch)': 'Set type: Tree (auto)', 'nur kritische Bereiche': 'enable Support critical regions only', 'wählen,': 'select,', 'ausgeschaltet lassen.': 'leave off.',
   'Nur auf Druckplatte': 'On build plate only', 'zuerst testen; bei unerreichbaren Innenflächen deaktivieren.': ': test this first; turn it off if inner faces are unreachable.',
   '5. Raft aus. Immer die Schichtvorschau prüfen.': '5. Raft off. Always check the layer preview.',
   'Im Slicer': 'In the slicer, leave', 'Stützstrukturen aktivieren': 'Enable support',

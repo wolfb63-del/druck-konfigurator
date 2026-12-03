@@ -22,10 +22,17 @@ const plateBedOf = r => {
   const t = pt && typeof plateBedTemp === 'function' && r.printer ? plateBedTemp(r.printer.id, ORCA_KIND[r.m.kind] || '', r.printer.orca, pt) : null;
   return t === null ? r.m.bed : t;
 };
+/* Seitlicher Zusatzlüfter (Kobra S1, U1) in Prozent je Materialart. Nicht aufgeführt (PLA) = Wert des Orca-Profils.
+   TPU, PETG, ABS, ASA aus: starke Seitenkühlung kostet Schichthaftung und fördert Verzug (gemeldet 2026-12-03: TPU lief
+   mit 70 % aus der Vorlage). Bekannte Grenze: allgemeiner Startwert, nicht per Druckvergleich gemessen. */
+const AUX_FAN = { tpu: 0, petg: 0, abs: 0, asa: 0 };
 const SEAM_ORCA = { Hinten: 'back', Ausgerichtet: 'aligned' };
 const ACCEL_KEYS = [['Beschleunigung Standard', 'default_acceleration'], ['Beschleunigung Außenwand', 'outer_wall_acceleration'],
   ['Beschleunigung Innenwand', 'inner_wall_acceleration'], ['Beschleunigung massive Füllung', 'internal_solid_infill_acceleration'],
   ['Beschleunigung Füllung', 'sparse_infill_acceleration'], ['Beschleunigung obere Fläche', 'top_surface_acceleration']];
+const TPU_SPEEDS = [['Überhang 50 %', 'overhang_2_4_speed', 15], ['Überhang 75 %', 'overhang_3_4_speed', 12], ['Überhang 100 %', 'overhang_4_4_speed', 10],
+  ['Brücke', 'bridge_speed', 15], ['Innere Brücke', 'internal_bridge_speed', 20]];
+const MATERIAL_MOTION_KEYS = [...ACCEL_KEYS, ...TPU_SPEEDS.map(x => [x[0], x[1]])];
 const PART_GAP_MM = 8;          // Abstand zwischen Teilen beim Anordnen
 const PLATE_STRIDE = 1.2;       // Orca legt Platte n um 1,2 × Bettgröße versetzt ab (Spalten = ⌈√Platten⌉)
 const objectPath = k => '/3D/Objects/object_' + k + '.model';
@@ -47,16 +54,17 @@ function orcaBrim(brim) {
 }
 
 /* Stützen wie im Datenblatt (Stützparameter): gleiches Material wie das Teil, Z-Abstand = Schichthöhe
-   (PETG +0,05 mm), Spannen („1,0–1,5 mm“) mit der unteren Grenze. „Nur kritische Bereiche“ ändert bei
-   Baumstützen nichts (per Orca-CLI geprüft 2026-09-26) und wird nur der Vollständigkeit halber gesetzt.
+   (PETG +0,05 mm), Spannen („1,0–1,5 mm“) mit der unteren Grenze. „Nur kritische Bereiche“ bleibt aus: Mit „an“
+   erzeugt Orca 2.5.3 an schrägen Überhängen gar keine Stützen (per Orca-CLI geprüft 2026-12-03, Keil mit 70°).
+   Schwellenwinkel: sp.angle zählt von der Senkrechten (höher = weniger Stützen), Orca von der Waagerechten.
    Astabstand/-durchmesser: die v4-Werte entsprechen den organischen Baumstützen (Orca-Standard 1 mm / 2 mm);
    der klassische Astabstand (Standard 5 mm) bleibt unverändert. */
 function supportChanges(r) {
   const sp = r.sp, tpu = r.tpu;
   const out = [
     ['Stützentyp', 'support_type', 'tree(auto)'],
-    ['Schwellenwinkel', 'support_threshold_angle', sp.angle],
-    ['Nur kritische Bereiche', 'support_critical_regions_only', 1],
+    ['Schwellenwinkel', 'support_threshold_angle', 90 - Number(sp.angle)],
+    ['Nur kritische Bereiche', 'support_critical_regions_only', 0],
     ['Nur auf Druckplatte', 'support_on_build_plate_only', 1],
     ['Kleine Überhänge entfernen', 'support_remove_small_overhang', sp.small === 'Ein' ? 1 : 0],
     ['Raft', 'raft_layers', 0],
@@ -128,6 +136,9 @@ function plannedChanges(r, slot, liveSlots) {
   (PLATE_TYPES[plateOf(r)] ? [PLATE_TYPES[plateOf(r)].key] : BED_TEMP_KEYS).forEach(k => { fil('Heizbett (' + k.replace('_temp', '') + ')', k, bed); fil('Heizbett erste Schicht (' + k.replace('_temp', '') + ')', k + '_initial_layer', bed); });
   fil('Lüfter min.', 'fan_min_speed', r.m.fan);
   fil('Lüfter max.', 'fan_max_speed', r.m.fan);
+  if (r.m.kind in AUX_FAN) fil('Seitenlüfter', 'additional_cooling_fan_speed', AUX_FAN[r.m.kind]);
+  // Das U1-Profil „Snapmaker TPU @U1“ hat die Mindestschichtzeit abgeschaltet; kleine TPU-Schichten blieben sonst weich
+  if (r.tpu) fil('Mindestschichtzeit einhalten', 'slow_down_for_layer_cooling', 1);
   fil('Max. Volumenstrom', 'filament_max_volumetric_speed', numStr(r.maxVol));
   fil('Durchflussverhältnis', 'filament_flow_ratio', numStr(r.m.flow));
   // Lüfter erste Schicht und Z-Hop als Filament-Überschreibung je Slot. Den Rückzug schreibt das Tool
@@ -156,6 +167,10 @@ function plannedChanges(r, slot, liveSlots) {
   proc('Lückenfüllung', 'gap_infill_speed', r.m.gap);
   proc('Erste Schicht Geschwindigkeit', 'initial_layer_speed', r.m.first);
   proc('Travel', 'travel_speed', r.m.travel);
+  // wie im Datenblatt („Füllung erste Schicht“); ohne Eintrag fährt das Orca-Profil bis 105 mm/s
+  proc('Füllung erste Schicht', 'initial_layer_infill_speed', Math.max(Number(r.m.first), r.tpu ? 20 : Number(r.m.first)));
+  // TPU: Überhänge und Brücken wie im Datenblatt (15 / 12 / 10 und 15 / 20 mm/s)
+  if (r.tpu) TPU_SPEEDS.forEach(([label, key, v]) => proc(label, key, v));
   // Beschleunigung nur, wenn das Datenblatt sie vorgibt (TPU 800 mm/s²); sonst bleibt das Werksprofil.
   // Druckbewegungen werden begrenzt, Travel und erste Schicht (500 mm/s² in den Vorlagen) bleiben.
   if (Number(r.m.accel) > 0) ACCEL_KEYS.forEach(([label, key]) => proc(label, key, numStr(r.m.accel)));
@@ -262,6 +277,47 @@ function buildProjectSettings(tpl, r, slot, liveSlots, extra = []) {
   return { settings, changes };
 }
 
+/* Geschwindigkeiten und Beschleunigungen führt Orca bei Druckern mit mehreren Druckköpfen (U1: 4) je Kopf. Ein
+   Einzelwert gilt dann nur für Kopf 1, die übrigen drucken mit den Werten des System-Profils (gemeldet 2026-12-03:
+   TPU in Slot 2 fuhr 500 statt 100 mm/s bei 10 000 statt 800 mm/s²). */
+const HEAD_ONLY_KEYS = ['travel_speed', 'initial_layer_speed', 'initial_layer_infill_speed', ...MATERIAL_MOTION_KEYS.map(x => x[1])];
+const PER_HEAD_KEYS = new Set([...HEAD_ONLY_KEYS, 'outer_wall_speed', 'inner_wall_speed', 'sparse_infill_speed',
+  'internal_solid_infill_speed', 'top_surface_speed', 'gap_infill_speed', 'support_interface_speed']);
+
+/* project_settings so, wie sie in die 3MF geschrieben werden: jeder vom Tool gesetzte Wert aus PER_HEAD_KEYS für alle
+   Köpfe. extra [{slot, r}]: Köpfe mit eigenem Filament bekommen für HEAD_ONLY_KEYS die Werte ihres Materials (bzw.
+   den Vorlagenwert); die Bahnen-Geschwindigkeiten laufen dort über die Objekt-Einstellungen. Kopie,
+   buildProjectSettings rechnet weiter mit Einzelwerten. Bekannte Grenzen: erste Schicht und Leerfahrt je Kopf nur bei
+   Druckern mit durchnummerierten Köpfen; teilen sich verschiedene Materialien einen Slot, gilt das erste. Mit der
+   Orca-CLI 2.5.3 geprüft, nicht in der Orca-Oberfläche. */
+function perHeadSettings(settings, extra = []) {
+  const own = Array.isArray(settings.print_extruder_variant) && settings.print_extruder_variant.length > 1;
+  const ids = own ? settings.print_extruder_id : settings.printer_extruder_id;
+  const variants = own ? settings.print_extruder_variant : settings.printer_extruder_variant;
+  if (!Array.isArray(ids) || !Array.isArray(variants) || variants.length < 2 || ids.length !== variants.length) return settings;
+  const out = { ...settings, print_extruder_id: [...ids], print_extruder_variant: [...variants] };
+  const diff = [...(settings.different_settings_to_system || [])], listed = new Set(String(diff[0] || '').split(';').filter(Boolean));
+  for (const key of listed) if (PER_HEAD_KEYS.has(key) && key in out && !Array.isArray(out[key])) out[key] = variants.map(() => out[key]);
+  const base = TEMPLATE_OF.get(settings);
+  if (base && ids.every((id, i) => String(id) === String(i + 1))) {
+    for (const e of extra) {
+      if (!(e.slot < ids.length)) continue;
+      const planned = new Map(plannedChanges(e.r, 0, null).filter(c => !c.perSlot).map(c => [c.key, c.value]));
+      for (const key of HEAD_ONLY_KEYS) {
+        if (!(key in settings) || Array.isArray(settings[key])) continue;
+        const want = planned.has(key) ? planned.get(key) : Array.isArray(base[key]) ? base[key][e.slot] : base[key];
+        if (want === undefined || (!Array.isArray(out[key]) && String(out[key]) === String(want))) continue;
+        if (!Array.isArray(out[key])) out[key] = variants.map(() => out[key]);
+        out[key][e.slot] = String(want);
+        listed.add(key);
+      }
+    }
+  }
+  diff[0] = [...listed].join(';');
+  out.different_settings_to_system = diff;
+  return out;
+}
+
 // erzeugte Projekteinstellungen → Werte der Vorlage, aus der sie entstanden sind (für Gegenwerte je Objekt)
 const TEMPLATE_OF = new WeakMap();
 
@@ -269,7 +325,8 @@ const TEMPLATE_OF = new WeakMap();
    Travel und Erste-Schicht-Geschwindigkeit gelten für die ganze Platte und bleiben global. */
 const OBJECT_KEYS = new Set(['wall_loops', 'sparse_infill_density', 'sparse_infill_pattern', 'top_shell_layers', 'bottom_shell_layers',
   'outer_wall_speed', 'inner_wall_speed', 'sparse_infill_speed', 'internal_solid_infill_speed', 'top_surface_speed', 'gap_infill_speed',
-  'enable_support', 'raft_layers', 'brim_type', 'brim_width', 'seam_position', 'gap_fill_target', 'ensure_vertical_shell_thickness', 'infill_wall_overlap']);
+  'enable_support', 'raft_layers', 'brim_type', 'brim_width', 'seam_position', 'gap_fill_target', 'ensure_vertical_shell_thickness', 'infill_wall_overlap',
+  ...MATERIAL_MOTION_KEYS.map(x => x[1])]);
 // Die Umkehr-Schlüssel stehen bewusst nicht in OBJECT_KEYS: Objektwerte der Quelldatei werden nie gelöscht
 const isOverhangKey = k => k === 'overhang_reverse' || k === 'detect_overhang_wall';
 const isObjectKey = k => OBJECT_KEYS.has(k) || isOverhangKey(k) || /^(support_|tree_support_|seam_|scarf_)/.test(k);
@@ -317,7 +374,7 @@ function partOverrides(settings, j, jobs, keepGlobal, ms) {
    Hauptteil sie global, braucht ein Teil ohne diese Bedingung am Objekt wieder den Vorlagenwert. */
 const CONDITIONAL_KEYS = [['Schrägnaht', 'seam_slope_type'], ['Nahtspalt', 'seam_gap'], ['Überlappung Wand/Füllung', 'infill_wall_overlap'],
   ['Vertikale Schalendicke sicherstellen', 'ensure_vertical_shell_thickness'], ['Stützen-Brim automatisch', 'tree_support_auto_brim'],
-  ['Stützen-Brim Breite', 'tree_support_brim_width'], ['Schnittstellen-Geschwindigkeit', 'support_interface_speed']];
+  ['Stützen-Brim Breite', 'tree_support_brim_width'], ['Schnittstellen-Geschwindigkeit', 'support_interface_speed'], ...MATERIAL_MOTION_KEYS];
 
 function templateValues(settings, planned) {
   const base = TEMPLATE_OF.get(settings);
@@ -515,7 +572,7 @@ function build3mfFiles(tpl, r, parts, slot, liveSlots) {
       objs.map(o => '  <item objectid="' + o.id + '" p:UUID="' + uuid(o.id, 'b1ec-4553-aec9-835e5b724bb4') + '" transform="1 0 0 0 1 0 0 0 1 ' + coord(o.place.x) + ' ' + coord(o.place.y) + ' ' + o.hz + '" printable="1"/>\n').join('') +
       ' </build>\n</model>\n',
     'Metadata/model_settings.config': modelSettingsXML(objs, plateCount),
-    'Metadata/project_settings.config': JSON.stringify(settings, null, 4),
+    'Metadata/project_settings.config': JSON.stringify(perHeadSettings(settings, extra), null, 4),
     'Metadata/slice_info.config': XML_HEAD + '<config>\n  <header>\n    <header_item key="X-BBL-Client-Type" value="slicer"/>\n    <header_item key="X-BBL-Client-Version" value="02.06.00.51"/>\n    <header_item key="OrcaSlicer-Version" value="' + xmlEsc(tpl.orcaVersion) + '"/>\n  </header>\n</config>\n',
     'Metadata/filament_sequence.json': JSON.stringify(Object.fromEntries(Array.from({ length: plateCount }, (_, pi) => ['plate_' + (pi + 1), { nozzle_sequence: [], optimal_assignment: [], sequence: [] }])))
   };
@@ -559,6 +616,20 @@ function patchObjectHead(head, extruder, own, computedKeys) {
 }
 
 // Slot eines einzelnen Teils (<part id> innerhalb von <object id>) in model_settings.config setzen
+/* Geschwindigkeiten und Beschleunigungen, die eine übernommene 3MF an Objekt oder Teil mitbringt, würden die Werte
+   für den eigenen Drucker und das eigene Filament übersteuern (z. B. 12 000 mm/s² bei TPU) → entfernen. keep: vom Tool
+   selbst am Objekt gesetzte Schlüssel. Rückgabe: [model_settings, entfernte Schlüssel]. */
+function stripForeignMotion(ms, objectId, keep) {
+  const id = String(objectId).replace(/[^\w-]/g, ''), removed = new Set();
+  const clean = (text, kept) => text.replace(/[ \t]*<metadata key="(\w*(?:_speed|_acceleration|_jerk))" value="[^"]*"\/>\n?/g,
+    (all, key) => { if (kept.has(key)) return all; removed.add(key); return ''; });
+  const out = ms.replace(new RegExp('<object id="' + id + '"[^>]*>[\\s\\S]*?</object>'), block => {
+    const at = block.search(/<part\b/);
+    return at < 0 ? clean(block, keep) : clean(block.slice(0, at), keep) + clean(block.slice(at), new Set());
+  });
+  return [out, [...removed]];
+}
+
 function patchPartExtruder(ms, objectId, partId, extruder) {
   const oe = String(objectId).replace(/[^\w-]/g, ''), pe = String(partId).replace(/[^\w-]/g, '');
   return ms.replace(new RegExp('(<object id="' + oe + '"[^>]*>[\\s\\S]*?<part id="' + pe + '"[^>]*>)([\\s\\S]*?)(</part>)'), (all, open, body, close) => {
@@ -736,7 +807,7 @@ function build3mfFromProject(tpl, r, jobs, slot, zipLib, liveSlots, threemf) {
 
   const out = {};
   for (const [name, data] of Object.entries(threemf.zip)) if (!PLATE_SLICE_FILES.test(name)) out[name] = data;
-  out['Metadata/project_settings.config'] = zipLib.strToU8(JSON.stringify(settings, null, 4));
+  out['Metadata/project_settings.config'] = zipLib.strToU8(JSON.stringify(perHeadSettings(settings, extra), null, 4));
 
   // Build-Items verschieben (Translation = letzte drei Werte der Matrix)
   const rootPath = Object.keys(out).find(k => /^3D\/3dmodel\.model$/i.test(k));
@@ -771,6 +842,9 @@ function build3mfFromProject(tpl, r, jobs, slot, zipLib, liveSlots, threemf) {
     if (own.length) objectChanges.push({ name: j.geom.name, changes: own });
     if (!new RegExp('<object id="' + esc + '"[^>]*>').test(ms)) { notes.push(j.geom.name + ': keine Objekt-Einstellungen in der 3MF – Slot und eigene Werte bitte in Orca prüfen.'); continue; }
     ms = ms.replace(new RegExp('(<object id="' + esc + '"[^>]*>)([\\s\\S]*?)(?=<part\\b|</object>)'),(all, open, body) => patchObjectHead(open + body, Math.min(partSlot(j), nFil - 1) + 1, own, computedKeys));
+    const [cleaned, removed] = stripForeignMotion(ms, j.part.objectId, new Set(own.map(c => c.key)));
+    ms = cleaned;
+    if (removed.length) notes.push(j.geom.name + ': Geschwindigkeits-Werte der Quelldatei entfernt (' + removed.join(', ') + ').');
   }
   ms = addHoleModifiers(out, ms, items, rootPath, zipLib, notes);
   out['Metadata/model_settings.config'] = zipLib.strToU8(ms);

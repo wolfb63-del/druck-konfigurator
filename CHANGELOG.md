@@ -4,6 +4,25 @@ Alle nennenswerten Änderungen am Druck-Konfigurator. Versionen folgen [SemVer](
 
 ## [Unreleased]
 
+### Behoben (Prüfung aller Export-Einstellungen)
+- **Stützen fehlten:** „Nur kritische Bereiche“ war an; OrcaSlicer 2.5.3 erzeugte dann an schrägen Überhängen keine Stützen. Der Export schaltet es aus. **Bereits gespeicherte 3MF neu exportieren.** Drucke mit Stützen dauern dadurch länger.
+- **Schwellenwinkel verkehrt:** Orca zählt von der Waagerechten, das Tool von der Senkrechten. „Stark reduziert“ und „Minimal“ erzeugten mehr statt weniger Stützen.
+- **Füllung der ersten Schicht** wie im Datenblatt (statt bis 105 mm/s aus dem Profil).
+- **TPU:** Überhänge 15 / 12 / 10 mm/s und Brücken 15 / 20 mm/s werden geschrieben; Mindestschichtzeit eingeschaltet (Startwert, Testdruck nötig).
+- **Gemischte Materialien:** Beschleunigung, Brücken und Überhänge gelten je Teil; beim U1 zusätzlich Leerfahrt und erste Schicht je Druckkopf.
+- **Übernommene 3MF:** Geschwindigkeiten und Beschleunigungen der Quelldatei an Objekten und Teilen werden entfernt und im Dialog genannt.
+- Geprüft mit der Orca-CLI 2.5.3. Test: `node tests/pruefbefunde-export.js`.
+
+### Neu (Seitenlüfter)
+- Bei TPU, PETG, ABS und ASA schaltet der Export den seitlichen Zusatzlüfter aus; bei PLA bleibt der Wert des Orca-Profils. Startwert, nicht per Druckvergleich gemessen. Test: `node tests/seitenluefter.js`.
+
+### Behoben (Geschwindigkeiten je Druckkopf)
+- **Snapmaker U1, Slot 2–4:** Geschwindigkeiten und Beschleunigungen galten nur für Druckkopf 1, die anderen Köpfe druckten mit den Werten des Orca-Profils (TPU in Slot 2: Leerfahrt 500 statt 100 mm/s, 10 000 statt 800 mm/s²). Der Export schreibt die Werte jetzt für alle Köpfe. Bereits gespeicherte 3MF neu exportieren.
+- Geprüft mit der Orca-CLI 2.5.3. Test: `node tests/werte-je-kopf.js`.
+
+### Neu (Start unter macOS)
+- **`Konfigurator starten.command`:** eigenes Startskript für den Mac, per Doppelklick. Öffnet den Browser, sobald der Server antwortet, erkennt einen bereits laufenden Konfigurator und meldet einen fremd belegten Port oder fehlendes Python. `konfigurator-starten.sh` ist damit nur noch für Linux gedacht (sein `xdg-open` gibt es auf dem Mac nicht).
+
 ## [6.7.0] – 2026-12-03
 
 ### Behoben (Prüfung vor der Veröffentlichung)

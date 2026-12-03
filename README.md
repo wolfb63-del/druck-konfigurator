@@ -34,7 +34,7 @@ Ausführlich: **[Handbuch](HANDBUCH.md)** (auch als [PDF](docs/Handbuch.pdf)).
 
 - Windows, macOS oder Linux mit aktuellem Browser (Chrome, Edge, Firefox, Safari) – getestet ist Windows mit Chrome; auf Mac und Linux sollte es genauso laufen, Rückmeldungen willkommen
 - OrcaSlicer (Vorlagen erstellt mit 2.4.2)
-- Nur für die Live-Belegung: Python 3.8+ und ein Drucker mit Klipper/Moonraker – bei Werksfirmware nicht der Fall, siehe [Haftungsausschluss](#haftungsausschluss) und Handbuch. Start dann unter Windows über `Konfigurator starten.cmd`, unter Linux/Mac im Terminal mit `./konfigurator-starten.sh`. In der Online-Version geht die Live-Abfrage nicht (der Browser blockiert Anfragen von einer https-Seite an den Drucker im Heimnetz).
+- Nur für die Live-Belegung: Python 3.8+ und ein Drucker mit Klipper/Moonraker – bei Werksfirmware nicht der Fall, siehe [Haftungsausschluss](#haftungsausschluss) und Handbuch. Start dann unter Windows über `Konfigurator starten.cmd`, unter macOS per Doppelklick auf `Konfigurator starten.command`, unter Linux im Terminal mit `./konfigurator-starten.sh`. In der Online-Version geht die Live-Abfrage nicht (der Browser blockiert Anfragen von einer https-Seite an den Drucker im Heimnetz).
 
 ## Hinweise
 
@@ -57,6 +57,9 @@ node tests/zufuehrung.js  # TPU nur über den manuellen Slot (Kobra S1)
 node tests/holes.js           # Bohrloch-Erkennung
 node tests/naht-uebergang.js  # Schrägnaht, Absatz-Glättung, Stützen-Haftung im Export
 node tests/naht-je-teil.js  # Schrägnaht und Glättung je Teil
+node tests/pruefbefunde-export.js  # Stützen, Schwellenwinkel, TPU-Tempo, gemischte Materialien
+node tests/seitenluefter.js  # Seitlicher Zusatzlüfter je Material
+node tests/werte-je-kopf.js  # Geschwindigkeiten und Beschleunigungen je Druckkopf (U1)
 node tests/steile-ueberhaenge.js  # Überhänge über 60°, „Überhang umkehren“, 3MF mit auto_drop
 node tests/part-sync.js       # „Alle Teile gleich“: Einstellungen und Bohrlöcher für alle Teile
 node tests/pruefbefunde-orig.js # Regressionstests der Prüfbefunde (NaN, Windung, 45°, Kugelhohlraum)
