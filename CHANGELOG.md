@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen am Druck-Konfigurator. Versionen folgen [SemVer](
 
 ## [Unreleased]
 
+### Behoben (Stützen-Empfehlung bei verrundeten Unterkanten)
+- **Lage-Vorschlag bei großen Netzen:** Über 20 000 Dreiecke rechnete er nur auf einem vereinfachten Netz und konnte falsche oder fehlende Vorschläge liefern. Die aktuelle und die drei angezeigten Lagen kommen jetzt vom Originalnetz (rechnet länger). Grenze: Die Vorauswahl der Lagen entscheidet weiter das vereinfachte Netz.
+- **Unnötige Stützen:** Verrundete oder gefaste Unterkanten zählten als Überhang (Handyhülle aus TPU: „Stützen nötig“, das Original druckt ohne). Schräge Flächen bis 70°, die ganz im untersten Millimeter liegen, zählen nicht mehr. Wirkt auf Datenblatt, Stützen im 3MF-Export, Teile-Liste, Objekt-Erkennung und Druckbarkeits-Note; die Einfärbung im Modell bleibt. Der Lage-Vorschlag rechnet genauso. Noch nicht per Druck bestätigt. Test: `node tests/bettrundung.js`.
+
 ### Behoben (Prüfung aller Export-Einstellungen)
 - **Stützen fehlten:** „Nur kritische Bereiche“ war an; OrcaSlicer 2.5.3 erzeugte dann an schrägen Überhängen keine Stützen. Der Export schaltet es aus. **Bereits gespeicherte 3MF neu exportieren.** Drucke mit Stützen dauern dadurch länger.
 - **Schwellenwinkel verkehrt:** Orca zählt von der Waagerechten, das Tool von der Senkrechten. „Stark reduziert“ und „Minimal“ erzeugten mehr statt weniger Stützen.

@@ -140,7 +140,7 @@ const I18N_EN = {
   'Einfärbung': 'Coloring', 'Überhang': 'Overhang', 'Stabilität': 'Strength',
   'Dünne Wände und schlanke Stellen in Z (Bruchgefahr zwischen den Schichten). Nur Hinweis.': 'Thin walls and slender spots in Z (risk of breaking between layers). Hint only.',
   'Überhangwinkel ≤': 'Overhang angle ≤',
-  'Winkel von der Senkrechten. Flächen, die steiler überhängen als dieser Wert, werden rot markiert und zählen für die Stützen-Entscheidung. 45° ist ein sicherer Standard, 50–55° spart Stützen.': 'Angle from vertical. Faces overhanging more steeply than this are marked red and count for the support decision. 45° is a safe default, 50–55° saves supports.',
+  'Winkel von der Senkrechten. Flächen, die steiler überhängen als dieser Wert, werden rot markiert und zählen für die Stützen-Entscheidung (außer Unterkanten im untersten Millimeter). 45° ist ein sicherer Standard, 50–55° spart Stützen.': 'Angle from vertical. Faces overhanging more steeply than this are marked red and count for the support decision (except bottom edges within the lowest millimetre). 45° is a safe default, 50–55° saves supports.',
   'Breite X': 'Width X', 'Tiefe Y': 'Depth Y', 'Höhe Z': 'Height Z', 'Volumen': 'Volume', 'liegt auf dem Druckbett': 'rests on the bed',
   'unkritisch': 'uncritical', 'nahe am Grenzwinkel': 'close to the limit angle', 'über Grenzwinkel': 'beyond the limit angle', 'dünn / schwach in Z': 'thin / weak in Z',
   // Werte-Editor, Export-Dialog

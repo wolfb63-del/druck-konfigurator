@@ -273,12 +273,21 @@ function steepOverhang(geom){
   return {area,ratio,hit:area>=STEEP_MIN_MM2&&ratio>=STEEP_MIN_RATIO};
 }
 
+/* Verrundete oder gefaste Unterkanten: Schräge Flächen (bis 70°), die ganz im untersten Millimeter liegen, tragen sich
+   auf dem Bett selbst und zählen nicht als Überhang (ähnlich steepOverhang, dort aber bis 80°). Anlass (2026-12-03): Handyhülle aus TPU,
+   722 von 1333 mm² Überhang an der Unterkante, „Stützen nötig“, obwohl das Original ohne Stützen druckt.
+   Flacher geneigte Flächen (> 70°) zählen auch dort. Bekannte Grenzen: Eine 70°-Schräge von 1 mm Höhe kragt
+   bis ca. 2,7 mm aus und wird nicht mehr gemeldet; ein Dreieck, das über 1 mm hinausreicht, zählt ganz (grobe Netze,
+   Rundungen ab ca. 3,4 mm Radius bei Schwelle 45°). Die Einfärbung im Modell zeigt die Flächen weiterhin an, und der
+   Lage-Vorschlag (orient.js) wendet dieselbe Regel an. */
+const SUPPORT_BED_ZONE_MM=1,SUPPORT_BED_ZONE_MAX_DEG=70;
 function analyze(geom,th){
   if(!geom)return null;
   let flagged=0,ceiling=0;
   for(let i=0;i<geom.n;i++){
     if(geom.bed[i])continue;
     const a=geom.ang[i];
+    if(a<=SUPPORT_BED_ZONE_MAX_DEG&&geom.pos&&Math.max(geom.pos[i*9+2],geom.pos[i*9+5],geom.pos[i*9+8])<=geom.mn[2]+SUPPORT_BED_ZONE_MM+1e-3)continue;
     const ar=geom.area[i]*(1-(geom.hidden?geom.hidden[i]:0));
     if(a>th)flagged+=ar;
     if(a>80)ceiling+=ar;

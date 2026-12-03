@@ -73,7 +73,7 @@ function candidateDirections(pos) {
 function scoreOrientation(pos, th) {
   const probe = makeDownProbe(pos), n = pos.length / 9;
   let onBed = 0, onPart = 0, contact = 0;
-  const sinTh = Math.sin(th * Math.PI / 180);
+  const sinTh = Math.sin(th * Math.PI / 180), sinZone = Math.sin((SUPPORT_BED_ZONE_MAX_DEG + 5e-4) * Math.PI / 180);
   for (let i = 0; i < n; i++) {
     const o = i * 9;
     const ux = pos[o + 3] - pos[o], uy = pos[o + 4] - pos[o + 1], uz = pos[o + 5] - pos[o + 2];
@@ -85,6 +85,8 @@ function scoreOrientation(pos, th) {
     if (zmax <= probe.mnz + ORIENT_BED_TOL) { if (down > 0.98) contact += area; continue; }
     // Überhangwinkel wie makeGeom: ang = 90 − acos(down) > th  ⇔  down > sin(th)
     if (down <= sinTh) continue;
+    /* Unterkanten im untersten Millimeter wie analyze() in stl.js. */
+    if (down <= sinZone && zmax <= probe.mnz + SUPPORT_BED_ZONE_MM + 1e-3) continue;
     probe.sample(i, area, (r, w) => { if (r === 'part') onPart += w; else if (r === 'bed') onBed += w; });
   }
   const height = probe.mxz - probe.mnz;
@@ -116,11 +118,14 @@ function simplifyForScoring(pos) {
   return out;
 }
 
+const ORIENT_RESCORE = 3;   // so viele beste Lagen (= Lage-Karten) werden auf dem Originalnetz nachbewertet
+
 /* Alle Kandidaten bewerten. R0 = aktuelle Drehung des Teils gegenüber der Datei; die Kandidaten
    werden auf die Originalpositionen angewandt. Ergebnis sortiert, bestes zuerst; current = aktuelle Lage. */
 function evaluateOrientations(origPos, R0, th) {
+  const full = origPos;
   origPos = simplifyForScoring(origPos);
-  const current = { R: R0, ...scoreOrientation(rotatePositions(origPos, R0), th) };
+  const current = { R: R0, ...scoreOrientation(rotatePositions(full, R0), th) };
   const seen = [];
   const results = [];
   for (const c of candidateDirections(origPos)) {
@@ -130,6 +135,13 @@ function evaluateOrientations(origPos, R0, th) {
     results.push({ R, faceArea: c.area, ...scoreOrientation(rotatePositions(origPos, R), th) });
   }
   results.sort((a, b) => a.score - b.score);
+  /* Vereinfachte Netze verzerren die Stützfläche (Rundungen werden zu waagerechten Stufen: falsche oder fehlende
+     Vorschläge, Prüfung 2026-12-03). Darum die angezeigten Lagen vom Originalnetz nachrechnen. Bekannte Grenze:
+     Welche Lagen in die engere Wahl kommen, entscheidet weiter das vereinfachte Netz. */
+  if (origPos !== full) {
+    const top = results.slice(0, ORIENT_RESCORE).map(r => ({ ...r, ...scoreOrientation(rotatePositions(full, r.R), th) }));
+    results.splice(0, top.length, ...top.sort((a, b) => a.score - b.score));
+  }
   const best = results[0];
   const worthIt = best && current.score - best.score >= Math.max(SUGGEST_MIN_ABS, SUGGEST_MIN_GAIN * current.score);
   return { current, best, suggestion: worthIt ? best : null, results };

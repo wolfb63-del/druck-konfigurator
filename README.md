@@ -63,6 +63,7 @@ node tests/werte-je-kopf.js  # Geschwindigkeiten und Beschleunigungen je Druckko
 node tests/steile-ueberhaenge.js  # Überhänge über 60°, „Überhang umkehren“, 3MF mit auto_drop
 node tests/part-sync.js       # „Alle Teile gleich“: Einstellungen und Bohrlöcher für alle Teile
 node tests/pruefbefunde-orig.js # Regressionstests der Prüfbefunde (NaN, Windung, 45°, Kugelhohlraum)
+node tests/bettrundung.js      # Verrundete Unterkanten zählen nicht als Überhang
 node tests/stuetzen-stufe.js  # Stützen-Stufe: freie Decke ab 50 mm² und Gesamtüberhang ab 100 mm² (bzw. 3 %) = Stützen nötig (Sollwerte aus der Konstruktion)
 node tests/object-detect.js     # Objekt-Erkennung, HueForge-Vorlage, Schichthöhen aus der Datei (Sollwerte aus der Konstruktion)
 node tests/colour-changes.js   # Farbwechsel nach Höhe (Gravur): Schichthöhen, Slots, Schalen; BUHO3MF=<3mf> optional
