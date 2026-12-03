@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const ORCA_PROFILES = process.env.ORCA_PROFILES || 'C:/Program Files/OrcaSlicer/resources/profiles';
+const ORCA_PROFILES = require('./plattform').orcaProfiles();
 const OUT = path.join(ROOT, 'js', 'orca-printers');
 // Filamenttypen, die das Tool kennt (Materialtabelle) bzw. im Slot-Dialog anbietet
 const FIL_TYPES = ['PLA', 'PETG', 'ABS', 'ASA', 'TPU', 'PLA-CF', 'PETG-CF', 'PA', 'PC'];

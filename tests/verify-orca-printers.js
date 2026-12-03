@@ -12,8 +12,8 @@ const fflate = require('../vendor/fflate.min.js');
 const first = v => (Array.isArray(v) ? v[0] : v);
 
 const ROOT = path.join(__dirname, '..');
-const ORCA = process.env.ORCA || 'C:\\Program Files\\OrcaSlicer\\orca-slicer.exe';
-const RES = process.env.ORCA_PROFILES || 'C:/Program Files/OrcaSlicer/resources/profiles';
+const { runOrca } = require('../tools/plattform');
+const RES = require('../tools/plattform').orcaProfiles();
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'verifyorca-'));
 
 const ctx = vm.createContext({ console, TextDecoder });
@@ -57,7 +57,7 @@ for (const [vendor, frag] of SAMPLE) {
   const z =fflate.unzipSync(bytes), ps = JSON.parse(fflate.strFromU8(z['Metadata/project_settings.config']));
   check(ps.printer_settings_id === name && ps.print_settings_id === tpl.settings.print_settings_id, `Profilnamen in der Datei: ${ps.printer_settings_id} · ${ps.print_settings_id} · ${ps.filament_settings_id.join(', ')}`);
   check(ps.filament_settings_id.every(Boolean), 'jeder Slot hat ein Filamentprofil');
-  try { execFileSync(ORCA, ['--slice', '0', '--outputdir', dir, file], { stdio: 'pipe', timeout: 240000 }); }
+  try { runOrca(['--slice', '0', '--outputdir', dir, file], { stdio: 'pipe', timeout: 240000 }); }
   catch (e) { check(false, 'Orca-CLI fehlgeschlagen: ' + String(e.stdout || e.message).split(/\r?\n/).filter(Boolean).slice(-2).join(' | ')); continue; }
   const gfile = fs.readdirSync(dir).find(f => f.endsWith('.gcode'));
   if (!gfile) { check(false, 'kein G-Code'); continue; }

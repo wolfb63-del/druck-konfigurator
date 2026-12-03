@@ -28,7 +28,41 @@ function fillNozzleMaterialSelect(){
 
 $('supportLevel').addEventListener('change',()=>{const a=supportProfile($('supportLevel').value).angle;$('thresh').value=a;$('threshVal').textContent=a+'°';Stability.paint(geom)});
 ['material','nozD','nozM'].forEach(id=>$(id).addEventListener('change',()=>{store.last[id]=$(id).value;persist();update()}));
-['object','goal','load','support','supportLevel'].forEach(id=>$(id).addEventListener('change',update));
+// Die Platte wird je Drucker gemerkt (Schlüssel: Drucker-ID, bei Orca-Druckern mit Profilname)
+function plateKey(){const pr=currentPrinter();return $('printer').value+(pr.orca?':'+pr.orca.name:'')}
+$('plate').addEventListener('change',()=>{(store.last.platesBy=store.last.platesBy||{})[plateKey()]=$('plate').value;persist();update()});
+// Platten, die laut Orca-Profil des Druckers nicht zum Filament passen, sind gesperrt (js/plate-fit.js)
+function refreshPlates(){
+  const sel=$('plate'),why=$('plateWhy');if(!sel||typeof plateAllowed!=='function')return;
+  const mat=getMat($('material').value),pr=currentPrinter();
+  const ok=plateAllowed(plateTemps($('printer').value,ORCA_KIND[mat.kind]||'',pr.orca),$('printer').value);
+  const want=(store.last.platesBy||{})[plateKey()]||'';   // die Wahl bleibt gespeichert, auch wenn sie für dieses Material gesperrt ist
+  const blocked=[];
+  [...sel.options].forEach(o=>{
+    if(o.dataset.label===undefined)o.dataset.label=o.textContent;
+    if(!o.value){
+      let tn='';try{const t=exportTemplate($('printer').value,$('nozD').value);tn=t&&t.settings&&t.settings.curr_bed_type||''}catch(e){}
+      o.textContent=tn?P_TF('wie Vorlage: {typ}',{typ:tn}):P_TR(o.dataset.label);return;
+    }
+    o.disabled=!ok[o.value];
+    o.textContent=P_TR(o.dataset.label)+(ok[o.value]?'':' – '+P_TF('nicht vorgesehen'));
+    o.title=ok[o.value]?'':P_TF('Laut OrcaSlicer-Profil dieses Druckers ist diese Platte für {mat} nicht vorgesehen.',{mat:mat.kind.toUpperCase()});
+    if(!ok[o.value])blocked.push(P_TR(o.dataset.label));
+  });
+  sel.value=want&&ok[want]?want:'';
+  const parts=[];
+  if(want&&!ok[want]){const o=[...sel.options].find(x=>x.value===want);parts.push(P_TF('Die gewählte Platte „{p}“ ist für {mat} nicht vorgesehen, der Export nutzt die Platte aus der Vorlage.',{p:o?P_TR(o.dataset.label):want,mat:mat.name}))}
+  else if(blocked.length)parts.push(P_TF('Für {mat} laut OrcaSlicer-Profil nicht vorgesehen: {list}.',{mat:mat.name,list:blocked.join(', ')}));
+  if(why)why.textContent=parts.join(' ');
+}
+function exportPlateType(){const e=$('plate');return e?e.value:''}
+// Hinweis zur Kombination Material / Platte (allgemeine Erfahrungswerte, keine Messung)
+function plateHint(r){
+  const pe=$('plate'),pl=pe?pe.value:'',k=r.m.kind,smooth=pl==='cool'||pl==='hot';
+  if(smooth&&(k==='petg'||k==='tpu'))return P_TF('Druckplatte: {mat} haftet auf glatter PEI sehr stark. Klebestift als Trennschicht verwenden, sonst kann die Platte beim Lösen Schaden nehmen.',{mat:k==='petg'?'PETG':'TPU'});
+  return '';
+}
+['object','goal','load','support','supportLevel','scarfMode','overhangMode','stepMode'].forEach(id=>$(id).addEventListener('change',update));
 $('printer').addEventListener('change',()=>{store.last.printer=$('printer').value;persist();fillNozzleMaterialSelect();store.last.nozM=$('nozM').value;persist();update()});
 
 // Speichert und zeigt einen Hinweis, wenn der Browser kein dauerhaftes Speichern erlaubt.
@@ -40,7 +74,7 @@ function persist(){
 }
 function currentInput(){
   const I={};
-  ['printer','material','nozD','nozM','object','goal','load','support','supportLevel','thresh'].forEach(id=>{I[id]=$(id).value});
+  ['printer','material','nozD','nozM','object','goal','load','support','supportLevel','scarfMode','overhangMode','stepMode','thresh'].forEach(id=>{I[id]=$(id).value});
   // Datei mit Farbwechseln nach Höhe: deren Schichthöhen gelten (Datenblatt und Export stimmen so überein)
   const fl=typeof fileLayerFor==='function'&&typeof project!=='undefined'&&project&&project.threemf?fileLayerFor(project.threemf.settings,project.threemf.colourChanges):null;
   if(fl)I.fileLayer=fl;
@@ -83,7 +117,13 @@ function update(){
   if(panelLang!==null&&panelLang!==P_LANG()){panelLang=P_LANG();relabelForLang()}
   panelLang=P_LANG();
   if(typeof savePartFromForm==='function')savePartFromForm();
-  const r=compute(currentInput(),geom,{getMat,settings:store.settings});lastOrdered=r.ordered;
+  refreshPlates();
+  const r=compute(currentInput(),geom,{getMat,settings:store.settings});r.plateType=exportPlateType();lastOrdered=r.ordered;
+  // Betttemperatur der gewählten Platte aus dem Orca-Profil anzeigen (wie im Export)
+  const pb=r.plateType&&typeof plateBedTemp==='function'?plateBedTemp(r.printer.id,ORCA_KIND[r.m.kind]||'',r.printer.orca,r.plateType):null;
+  if(pb!==null){const lbl=P_TR($('plate').selectedOptions[0].dataset.label||'');
+    const fix=x=>{if(x[0]==='Heizbett'){x[1]=pb+' °C';x[2]=P_TF('Wert aus dem OrcaSlicer-Profil für {platte}',{platte:lbl})}};
+    r.rows.forEach(fix);r.ordered.forEach(g=>g[1].forEach(fix))}
   const row=x=>rowHTML(x,r.m.kind);
   $('mainTitle').textContent=r.printer.label+' – '+P_TF('Druck-Konfigurator');
   document.title=r.printer.label+' – '+P_TF('Druck-Konfigurator');
@@ -103,10 +143,12 @@ function update(){
   orcaFilamentJson=buildOrcaFilamentJSON(r);
   orcaProcessJson=buildOrcaProcessJSON(r);
   $('orcaNote').innerHTML=orcaWarningText(r);
-  const dangerAll=r.danger.concat(precisionHint(r)?[precisionHint(r)]:[]);
+  const feedHint=feederProblem(r.printer,r.m.kind)?P_TF('TPU lässt sich bei {printer} nicht über die ACE zuführen: Spule am manuellen Slot (externer Spulenhalter) einlegen, nicht in einen ACE-Slot.',{printer:r.printer.label}):'';
+  const dangerAll=r.danger.concat(precisionHint(r)?[precisionHint(r)]:[],feedHint?[feedHint]:[]);
   $('danger').innerHTML=dangerAll.length?'<b>Achtung:</b><br>'+dangerAll.map(esc).join('<br>'):'';
   const stabHint=typeof Stability!=='undefined'&&geom?Stability.hintLine(geom):'';
-  $('warning').innerHTML=r.warn.concat(stabHint?[stabHint]:[]).join('<br><br>');
+  const plHint=plateHint(r);
+  $('warning').innerHTML=r.warn.concat(stabHint?[stabHint]:[],plHint?[plHint]:[]).join('<br><br>');
   $('checks').innerHTML=P_TF('<b>Vor dem Druck:</b> Filamentprofil prüfen · Düse {noz} · Bett reinigen · erste Schicht beobachten',{noz:esc(P_NOZ(r))})+(r.dryNeed&&r.m.dry?' · '+esc(P_TR(r.m.dry)):'')+(geom?'<br>'+P_TF('STL-Maße und Überhanganalyse ({th}°) wurden berücksichtigt.',{th:r.a.th}):'');
   $('supportGuide').innerHTML='<h3>'+P_TF('Stützen-Empfehlung')+'</h3><b>'+esc(P_TR(r.sup))+'</b><br>'+esc(P_TR(r.supNeed))+
     (r.supOn?'<br><br>'+P_TF('<b>So stellst du es in {slicer} ein:</b><br>1. <i>Stützstrukturen aktivieren</i> einschalten.<br>2. <i>Typ: Baum (automatisch)</i> und <i>nur kritische Bereiche</i> aktivieren.<br>3. <i>Schwellenwinkel: {angle}°</i>.<br>4. <i>Nur auf Druckplatte</i> zuerst testen; bei unerreichbaren Innenflächen deaktivieren.<br>5. Raft aus. Immer die Schichtvorschau prüfen.',{slicer:esc(r.printer.slicer),angle:r.sp.angle}):'<br><br>'+P_TF('Im Slicer <i>Stützstrukturen aktivieren</i> ausgeschaltet lassen und in der Vorschau kurz kontrollieren, ob keine Bahnen frei in der Luft hängen.'));
@@ -125,8 +167,42 @@ function update(){
   if(typeof renderSteps==='function')renderSteps();
   if(typeof renderHoles==='function')renderHoles();
   if(typeof Stability!=='undefined')Stability.renderCard();
+  renderAmpel(r,dangerAll.length+r.warn.length);
+  if(typeof window.cockpitStatus==='function')window.cockpitStatus(dangerAll.length,r.warn.length+(stabHint?1:0)+(plHint?1:0));
   if(typeof updateExportMenu==='function')updateExportMenu(r);
   if(typeof enhanceHelp==='function')enhanceHelp();
+}
+
+/* Druckbarkeits-Ampel (Note 1,0–5,0 und bis zu drei Hauptgründe, Rechnung in js/ampel.js). Gerechnet wird aus
+   dem, was schon vorliegt: Überhang (r.a), Maße und Auflage (geom), Stabilität nur wenn schon berechnet
+   (Stability.cached – kein eigener Rechenlauf), Bett aus der Export-Vorlage, Anzahl der Hinweise des Datenblatts.
+   Heuristik ohne unabhängige Quelle – siehe Kommentar in js/ampel.js und HANDBUCH „Druckbarkeits-Ampel“. */
+function ampelBedSize(r){
+  try{
+    if(typeof exportTemplate!=='function'||typeof bedSize!=='function')return null;
+    const tpl=exportTemplate(r.printer.id,r.dSel);
+    return tpl?bedSize(tpl):null;
+  }catch(e){return null}
+}
+function renderAmpel(r,hinweise){
+  const box=$('ampelBox');
+  const a=geom&&r.a&&typeof ampelBewerten==='function'
+    ?ampelBewerten({geom,overhang:{ratio:r.a.ratio,th:r.a.th},fragility:typeof Stability!=='undefined'?Stability.cached(geom):null,bed:ampelBedSize(r),hinweise}):null;
+  box.classList.toggle('hidden',!a);
+  if(!a)return;
+  $('ampelPart').textContent=project&&project.parts.length>1?project.parts[project.selected].name:'';
+  const kopf=$('ampelNote').parentNode;
+  kopf.setAttribute('data-level',a.level);
+  $('ampelNote').textContent=P_TR('Note')+' '+P_NUM(a.note,1);
+  $('ampelNote').title=P_TR('Note 1,0 (gut) bis 5,0 (kritisch) – Heuristik ohne Messquelle, nur als Hinweis.');
+  $('ampelWort').textContent=a.level==='gruen'?P_TR('Gut druckbar'):a.level==='gelb'?P_TR('Mit Vorsicht'):P_TR('Kritisch');
+  const val=v=>Array.isArray(v)?P_NUM(v[0],v[1]):v;
+  $('ampelGruende').innerHTML=a.reasons.map(x=>{
+    const vars={};Object.keys(x.vars).forEach(k=>{vars[k]=val(x.vars[k])});
+    return '<li data-level="'+x.level+'">'+esc(P_TF(x.tpl,vars))+'</li>';
+  }).join('');
+  $('ampelHinweis').textContent=a.fragilityMissing?P_TR('Stabilität noch nicht eingerechnet – Wand und Z-Schwäche fehlen in der Note.'):'';
+  $('ampelHinweis').classList.toggle('hidden',!a.fragilityMissing);
 }
 
 /* ================= AUSWAHLLISTE & MEINE WERTE ================= */
@@ -159,7 +235,11 @@ const FIELDS=[
   ['retrLen','Rückzug Länge','num','mm'],['retrSpeed','Rückzug Geschwindigkeit','num','mm/s'],['zhop','Z-Hop','num','mm']]],
  ['Geschwindigkeiten',[
   ['first','Erste Schicht','num','mm/s'],['outer','Außenwand','tri','mm/s'],['inner','Innenwand','tri','mm/s'],['fill','Füllung','tri','mm/s'],
-  ['top','Obere Fläche','num','mm/s'],['gap','Lückenfüllung','num','mm/s'],['travel','Travel','num','mm/s'],['accel','Beschleunigung (0 = Werksprofil)','num','mm/s²']]],
+  ['top','Obere Fläche','num','mm/s'],['gap','Lückenfüllung','num','mm/s'],['travel','Travel','num','mm/s'],['accel','Beschleunigung (0 = Werksprofil)','num','mm/s²'],
+  ['ers','Extrusion Rate Smoothing (0 = aus)','num','mm³/s²'],['noSlowOuter','Außenwand nicht verlangsamen','flag']]],
+ ['Naht und Übergänge',[
+  ['scarf','Schrägnaht (Z-Naht als Rampe)','flagon','Nicht bei TPU. Testdruck nötig, an scharfen Kanten greift sie nicht'],
+  ['stepSmooth','Absatz am Übergang Füllung → Wände glätten','flagon','Mehr Wandüberlappung, massive Schichten, längere Schichtzeit. Heuristik, Testdruck nötig']]],
  ['Notizen',[['dry','Trocknung','text'],['notes','Meine Erfahrungen','area']]]
 ];
 const EDIT_KEYS=FIELDS.flatMap(g=>g[1].map(f=>f[0]));
@@ -175,6 +255,8 @@ function inputFor(f,v){
   if(type==='area')return '<div class="ed-in"><textarea id="'+id+'" rows="3" placeholder="z. B. ab 225 °C weniger Fäden, Brim bei kleinen Teilen nötig …">'+esc(v??'')+'</textarea></div>';
   if(type==='num'||type==='numopt')return '<div class="ed-in"><input id="'+id+'" inputmode="decimal" value="'+(v===null||v===undefined||v===''?'':P_DEC(v))+'">'+u+'</div>';
   if(type==='bool')return '<div class="ed-in"><input type="checkbox" id="'+id+'"'+(v?' checked':'')+'> <span class="muted" style="font-size:13px">nur mit gehärteter Düse</span></div>';
+  if(type==='flag')return '<div class="ed-in"><input type="checkbox" id="'+id+'"'+(v?' checked':'')+'> <span class="muted" style="font-size:13px">'+P_TF('Testdruck nötig, kann Kühlung kleiner Schichten verschlechtern')+'</span></div>';
+  if(type==='flagon')return '<div class="ed-in"><input type="checkbox" id="'+id+'"'+(v!==false?' checked':'')+'> <span class="muted" style="font-size:13px">'+P_TF(unit)+'</span></div>';
   if(type==='kind')return '<div class="ed-in"><select id="'+id+'">'+Object.keys(KIND_LABEL).map(x=>'<option value="'+x+'"'+(x===v?' selected':'')+'>'+KIND_LABEL[x]+'</option>').join('')+'</select></div>';
   if(type==='refD')return '<div class="ed-in"><select id="'+id+'">'+Object.keys(NOZ).map(x=>'<option value="'+x+'"'+(nkey(v)===x?' selected':'')+'>'+P_NUM(+x,x==='0.25'?2:1)+' mm</option>').join('')+'</select></div>';
   if(type==='refMat')return '<div class="ed-in"><select id="'+id+'">'+['steel_hardened','steel_stainless','brass'].map(x=>'<option value="'+x+'"'+(x===(v||'steel_hardened')?' selected':'')+'>'+NOZZLE_MATERIALS[x].label+'</option>').join('')+'</select></div>';
@@ -186,7 +268,7 @@ function readForm(){
   FIELDS.forEach(g=>g[1].forEach(f=>{
     const [k,label,type]=f,id='ed_'+k;
     if(type==='text'||type==='area'){out[k]=$(id).value.trim()}
-    else if(type==='bool'){out[k]=$(id).checked}
+    else if(type==='bool'||type==='flag'||type==='flagon'){out[k]=$(id).checked}
     else if(type==='kind'||type==='refMat'){out[k]=$(id).value}
     else if(type==='refD'){out[k]=+$(id).value}
     else if(type==='numopt'){const s=$(id).value.trim();if(!s)out[k]=null;else{const n=num(s);if(isNaN(n))errs.push(label);else out[k]=n}}
@@ -295,7 +377,7 @@ $('importFile').addEventListener('change',()=>{
         fillNozzleMaterialSelect();
         if(store.last.nozD&&NOZ[nkey(store.last.nozD)])$('nozD').value=store.last.nozD;
         if(store.last.nozM&&NOZZLE_MATERIALS[store.last.nozM]&&currentPrinter().nozzleOptions.includes(store.last.nozM))$('nozM').value=store.last.nozM;
-        ['object','goal','load','support','supportLevel'].forEach(id=>{if(store.last[id]!==undefined)$(id).value=store.last[id]});
+        ['object','goal','load','support','supportLevel','scarfMode','overhangMode','stepMode'].forEach(id=>{if(store.last[id]!==undefined)$(id).value=store.last[id]});
       }
       fillMaterialSelect(store.last.material);update();
     }catch(e){alert(P_TF('Import fehlgeschlagen: {msg}',{msg:e.message}))}

@@ -11,7 +11,7 @@ const ROOT = path.join(__dirname, '..');
 const MD = path.join(ROOT, 'HANDBUCH.md');
 const HTML = path.join(ROOT, 'docs', 'handbuch.html');
 const PDF = path.join(ROOT, 'docs', 'Handbuch.pdf');
-const CHROME = process.env.CHROME || path.join(process.env.LOCALAPPDATA || '', 'Google/Chrome/Application/chrome.exe');
+const CHROME = require('./plattform').chrome();
 
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 // Anker wie GitHub: klein, Satzzeichen weg (Umlaute bleiben), Leerzeichen → "-"

@@ -1,7 +1,75 @@
 'use strict';
 /* STL einlesen und Überhänge analysieren – aus v4, ohne DOM-Zugriffe. */
-// STL-Datei → flaches Dreiecksarray (9 Werte je Dreieck)
-function readSTL(buf){
+/* Dreiecke mit NaN/Unendlich (defekte STL, 3MF-Index außerhalb der Vertex-Liste) verwerfen.
+   Ohne das vergiftet ein einziges Dreieck total, Bounding-Box und alle Summen (Probe: total = NaN).
+   Liefert pos unverändert (gleiches Objekt), wenn alles in Ordnung ist. */
+function dropInvalidTris(pos){
+  const n=pos.length/9;let bad=0;
+  const ok=new Uint8Array(n);
+  for(let i=0;i<n;i++){
+    const o=i*9;
+    /* Summe aus 9 endlichen Werten ist endlich (Doppelte Genauigkeit, kein Überlauf); NaN/±Unendlich machen sie
+       zu NaN (s−s ist dann nicht 0). Schneller als 9 × isFinite im Skript-Kontext (190.000 Dreiecke: 270 ms). */
+    const sum=pos[o]+pos[o+1]+pos[o+2]+pos[o+3]+pos[o+4]+pos[o+5]+pos[o+6]+pos[o+7]+pos[o+8];
+    if(sum-sum===0)ok[i]=1;else bad++;
+  }
+  if(!bad)return {pos,dropped:0};
+  const out=new Float32Array((n-bad)*9);let p=0;
+  for(let i=0;i<n;i++)if(ok[i]){out.set(pos.subarray(i*9,i*9+9),p);p+=9}
+  return {pos:out,dropped:bad};
+}
+/* Vorzeichen des Gesamtvolumens eines Teils (Divergenzsatz, Ursprung = erster Eckpunkt). Negativ = die
+   Normalen zeigen nach innen. Je TEIL, nicht je Schale: ein Hohlkörper mit korrekt nach innen gerichteter
+   Innenschale hat ein positives Gesamtvolumen (Außen − Hohlraum) und bleibt unverändert. */
+function signedVolume(pos){
+  const n=pos.length/9;if(!n)return 0;
+  const ox=pos[0],oy=pos[1],oz=pos[2];let v=0;
+  for(let i=0;i<n;i++){
+    const o=i*9,ax=pos[o]-ox,ay=pos[o+1]-oy,az=pos[o+2]-oz,bx=pos[o+3]-ox,by=pos[o+4]-oy,bz=pos[o+5]-oz,cx=pos[o+6]-ox,cy=pos[o+7]-oy,cz=pos[o+8]-oz;
+    v+=ax*(by*cz-bz*cy)-ay*(bx*cz-bz*cx)+az*(bx*cy-by*cx);
+  }
+  return v/6;
+}
+/* Nach innen gewundenes Teil erkennen und den Umlaufsinn tauschen (Eckpunkt 2 und 3). Nur bei eindeutig
+   negativem Volumen: offene Netze (Flächenstücke) haben ein vom Ursprung abhängiges, ungefähr verschwindendes
+   Volumen und werden nicht angefasst (Schwelle 1e-4 · Fläche · größte Ausdehnung; ein geschlossener Würfel
+   liegt bei ca. 0,17). Bekannte Grenze: ein offenes Netz mit großer Öffnung kann trotzdem ein falsches
+   Vorzeichen haben. Liefert {pos, flipped}. */
+const FIX_WINDING_MAX_OPEN=0.05;
+/* Anteil der Kanten, die nicht von genau zwei Dreiecken geteilt werden (0 = geschlossen). Läuft nur, wenn das
+   Volumen negativ ist – also fast nie; deshalb mit einfachen String-Schlüsseln. */
+function openEdgeShare(pos){
+  const n=pos.length/9, cnt=new Map();
+  const vk=(o)=>Math.round(pos[o]*1e4)+","+Math.round(pos[o+1]*1e4)+","+Math.round(pos[o+2]*1e4);
+  for(let i=0;i<n;i++){
+    const k=[vk(i*9),vk(i*9+3),vk(i*9+6)];
+    for(let e=0;e<3;e++){const a=k[e],b=k[(e+1)%3],key=a<b?a+"|"+b:b+"|"+a;cnt.set(key,(cnt.get(key)||0)+1)}
+  }
+  let open=0;for(const c of cnt.values())if(c!==2)open++;
+  return cnt.size?open/cnt.size:1;
+}
+function fixWinding(pos){
+  const n=pos.length/9;if(!n)return {pos,flipped:false};
+  const v=signedVolume(pos);
+  if(!(v<0))return {pos,flipped:false};
+  let area=0,mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];
+  for(let i=0;i<n;i++){
+    const o=i*9,ux=pos[o+3]-pos[o],uy=pos[o+4]-pos[o+1],uz=pos[o+5]-pos[o+2],wx=pos[o+6]-pos[o],wy=pos[o+7]-pos[o+1],wz=pos[o+8]-pos[o+2];
+    area+=Math.hypot(uy*wz-uz*wy,uz*wx-ux*wz,ux*wy-uy*wx)/2;
+    for(let k=0;k<9;k++){const a=k%3,c=pos[o+k];if(c<mn[a])mn[a]=c;if(c>mx[a])mx[a]=c}
+  }
+  const ext=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]);
+  if(-v<=1e-4*area*ext)return {pos,flipped:false};
+  /* Nur geschlossene Netze drehen: Reliefs, Lithophan-Oberseiten und andere Flächenstücke ohne Rand-Schließung
+     haben ein vom Ursprung abhängiges Volumenvorzeichen (Prüfbefund M2: korrekt gewundene Mulde wurde gedreht).
+     Geschlossen = höchstens 5 % der Kanten gehören nicht zu genau zwei Dreiecken. */
+  if(openEdgeShare(pos)>FIX_WINDING_MAX_OPEN)return {pos,flipped:false};
+  const out=new Float32Array(pos.length);
+  for(let i=0;i<pos.length;i+=9){out.set(pos.subarray(i,i+3),i);out.set(pos.subarray(i+6,i+9),i+3);out.set(pos.subarray(i+3,i+6),i+6)}
+  return {pos:out,flipped:true};
+}
+// STL-Datei → flaches Dreiecksarray (9 Werte je Dreieck). notes (optional): Hinweise werden angehängt.
+function readSTL(buf,notes){
   const bytes=new Uint8Array(buf), dv=new DataView(buf);
   let pos;
   const declared=bytes.length>=84?dv.getUint32(80,true):0;
@@ -17,7 +85,12 @@ function readSTL(buf){
     arr.length-=arr.length%9; pos=new Float32Array(arr);
   }
   if(!pos.length)throw Error('Keine gültigen Dreiecke gefunden');
-  return pos;
+  const clean=dropInvalidTris(pos);
+  if(clean.dropped){
+    if(!clean.pos.length)throw Error('Keine gültigen Dreiecke gefunden');
+    if(notes)notes.push(clean.dropped+' ungültige Dreieck(e) (NaN/Unendlich) verworfen.');
+  }
+  return clean.pos;
 }
 function parseSTL(name,buf){return makeGeom(name,readSTL(buf))}
 
@@ -152,7 +225,9 @@ function makeGeom(name,pos){
     const len=Math.hypot(nx,ny,nz);
     area[i]=len/2; total+=len/2;
     const z=len?nz/len:0;
-    ang[i]=90-Math.acos(Math.max(-1,Math.min(1,-z)))*180/Math.PI;
+    /* Auf 0,001° gerundet (Absicherung): genau 45° (Fase aus CAD) darf nicht vom Gleitkomma-Rauschen der
+       Float32-Koordinaten abhängen (bis ca. 1e-5°). Die Grenze selbst gilt als druckbar (a > th). */
+    ang[i]=Math.round((90-Math.acos(Math.max(-1,Math.min(1,-z)))*180/Math.PI)*1e3)/1e3;
     bed[i]=Math.max(az,bz,cz)<=mn[2]+bedTol?1:0;
     vol+=(ax*(by*cz-bz*cy)-ay*(bx*cz-bz*cx)+az*(bx*cy-by*cx))/6;
   }
@@ -161,6 +236,41 @@ function makeGeom(name,pos){
   const hidden=new Float32Array(n);
   if(n>1){const probe=makeDownProbe(pos);for(let i=0;i<n;i++){if(bed[i]||ang[i]<=0||!area[i])continue;hidden[i]=probe.innerArea(i,area[i])/area[i]}}
   return {name,pos,n,ang,area,bed,hidden,total,bedArea,vol:Math.abs(vol),x:mx[0]-mn[0],y:mx[1]-mn[1],z:mx[2]-mn[2],mn,mx};
+}
+
+/* Fast waagerechte Decke (> 80°) ab dieser Fläche: immer "needed", auch bei kleinem Gesamtüberhang.
+   Eine freie Decke hängt in der Luft und lässt sich nicht durch "Vorschau prüfen" abtun (Hacken_V1.stl liegend:
+   277 mm² Überhang, davon 148 mm² Decke, lief durch die 300-mm²-Grenze als "few"). Die Regel wirkt überall, wo
+   analyze() genutzt wird (Datenblatt, Teile-Listenbadge, Objekt-Erkennung). Bekannte Grenze: kurze Brücken (< ca. 5 mm) wären druckbar,
+   werden hier trotzdem als "needed" gemeldet – lieber eine Stütze zu viel vorgeschlagen als keine. */
+const SUPPORT_CEILING_MM2=50;
+/* Gesamtüberhang (> th), ab dem "few" endet: max(100 mm², 3 % der Oberfläche). Vorher 300 mm²; dabei
+   rutschte der Haken stehend (143 mm², waagerechter Zylinderarm, nur 33 mm² Decke) durch, obwohl Orca
+   „schwebende Regionen“ meldete. Der Wert 100 ist ein Erfahrungswert aus diesem einen Fall, kein
+   Messwert; wie oft er harmlose Teile zusätzlich meldet, ist nicht an einer Modellsammlung geprüft. */
+const SUPPORT_FEW_MAX_MM2=100;
+
+/* Steile Überhänge: Flächen über 60° (von der Senkrechten, wie geom.ang) bis 80°. Darüber sind es fast
+   waagerechte Decken – die brauchen Stützen oder werden als Brücke gedruckt. 0,5° Abstand, damit eine 60°-Fläche mit
+   Rundungsfehlern nicht zählt. „Deutlich“ ab 100 mm² und 1 % der Oberfläche.
+   Anlass: Druckvergleich 2026-12-01 (Snapmaker U1, PLA, 0,2 mm, je ein Druck, nur nach Foto): „Überhang umkehren“
+   machte die 65°-Unterseite deutlich gleichmäßiger, bei 55°/60° kein klarer Unterschied.
+   Bekannte Grenzen: auch die Decke waagerechter Bohrungen, größere Kugeln (ab etwa 32 mm Durchmesser) und liegende
+   Zylinder (bei 50 mm Länge ab etwa 20 mm Durchmesser) liegen in diesem Winkelbereich; mehrere kleine Stellen werden zusammengezählt; die Mindestwerte sind gesetzt,
+   nicht gemessen. */
+const STEEP_MIN_DEG=60.5,STEEP_MAX_DEG=80,STEEP_MIN_MM2=100,STEEP_MIN_RATIO=0.01,STEEP_BED_ZONE_MM=1;
+function steepOverhang(geom){
+  if(!geom)return null;
+  let area=0;
+  for(let i=0;i<geom.n;i++){
+    const a=geom.ang[i];
+    if(geom.bed[i]||a<=STEEP_MIN_DEG||a>STEEP_MAX_DEG)continue;
+    // Verrundete Unterkanten ganz im untersten Millimeter liegen praktisch auf dem Bett
+    if(geom.pos&&Math.max(geom.pos[i*9+2],geom.pos[i*9+5],geom.pos[i*9+8])<=geom.mn[2]+STEEP_BED_ZONE_MM)continue;
+    area+=geom.area[i]*(1-(geom.hidden?geom.hidden[i]:0));
+  }
+  const ratio=area/Math.max(1,geom.total);
+  return {area,ratio,hit:area>=STEEP_MIN_MM2&&ratio>=STEEP_MIN_RATIO};
 }
 
 function analyze(geom,th){
@@ -176,7 +286,7 @@ function analyze(geom,th){
   const ratio=flagged/Math.max(1,geom.total);
   let level;
   if(flagged<30||ratio<0.002)level='none';
-  else if(flagged<Math.max(300,0.03*geom.total))level='few';
+  else if(flagged<Math.max(SUPPORT_FEW_MAX_MM2,0.03*geom.total)&&ceiling<SUPPORT_CEILING_MM2)level='few';
   else level='needed';
   return {th,flagged,ceiling,ratio,level};
 }

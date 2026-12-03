@@ -9,7 +9,9 @@ const WELD_MM = 1e-4;       // Eckpunkte näher als das gelten als identisch
 const TOUCH_MM = 0.05;      // Körper mit weniger Abstand gelten als ein Teil
 const MIN_BODY_TRIS = 4;    // kleinere Splitter sind kein eigenständiges Teil
 const UNIT_MM = { micron: 0.001, millimeter: 1, centimeter: 10, inch: 25.4, foot: 304.8, meter: 1000 };
-const MODEL_EXT = /\.(stl|3mf)$/i;
+const MODEL_EXT = /\.(stl|3mf)$/i;           // Inhalt einer ZIP
+const DIRECT_EXT = /\.(stl|3mf|step|stp)$/i; // direkt gewählte Dateien (STEP braucht occt, siehe js/step.js)
+const STEP_EXT = /\.(step|stp)$/i;
 
 /* ---------- STL in Körper zerlegen ---------- */
 function bboxOf(pos, tris) {
@@ -212,9 +214,12 @@ function parse3MF(fileName, zip, zipLib) {
         const out = [];
         collect(c.path ? c.path.replace(/^\//, '') : rootPath, c.objectid, mulTransform(c.transform, item.transform), () => false, out, 1);
         if (!out.length) continue;
+        const partName = objName + ' · ' + unxml((p && p.name) || 'Teil ' + c.objectid);
+        const clean = sanitizePart(Float32Array.from(out), partName, notes);
+        if (!clean) continue;
         parts.push({
-          name: objName + ' · ' + unxml((p && p.name) || 'Teil ' + c.objectid),
-          pos: Float32Array.from(out), objectId: item.objectid, partId: c.objectid, instance, transform: item.transform,
+          name: partName,
+          pos: clean, objectId: item.objectid, partId: c.objectid, instance, transform: item.transform,
           extruder: p ? slotOf(p) : (ms && ms.extruder ? +ms.extruder : null), plate, printable: item.printable
         });
       }
@@ -223,13 +228,15 @@ function parse3MF(fileName, zip, zipLib) {
     const out = [];
     collect(rootPath, item.objectid, item.transform, skipPart, out, 0);
     if (!out.length) return;
+    const clean = sanitizePart(Float32Array.from(out), objName, notes);
+    if (!clean) return;
     // Alle Teile mit demselben eigenen Slot: der gilt (Orca nimmt den Teil-Slot vor dem Objekt-Slot), und
     // beim Export muss ein geänderter Slot auch an diesen Teilen gesetzt werden (partIds)
     const own = normal.filter(([, p]) => p.extruder).map(([id]) => id);
     const common = own.length && own.length === normal.length ? slotOf(ms.parts.get(own[0])) : null;
     parts.push({
       name: objName,
-      pos: Float32Array.from(out), objectId: item.objectid, instance, transform: item.transform, partIds: own.length ? own : undefined,
+      pos: clean, objectId: item.objectid, instance, transform: item.transform, partIds: own.length ? own : undefined,
       extruder: common || (ms && ms.extruder ? +ms.extruder : null), plate, printable: item.printable
     });
   });
@@ -247,16 +254,38 @@ function parse3MF(fileName, zip, zipLib) {
   return { parts, notes, threemf: { name: fileName, zip, plates: settings.plates, settings: projectSettings, colourChanges: parseColourChanges(text('Metadata/custom_gcode_per_layer.xml')) } };
 }
 
-/* ---------- Einstieg ---------- */
-function stlParts(fileName, bytes) {
-  const pos = readSTL(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
-  const bodies = splitBodies(pos);
-  const base = fileName.replace(/^.*[\\/]/, '');
-  return bodies.map((p, i) => ({ name: bodies.length > 1 ? base + ' · Teil ' + (i + 1) : base, pos: p }));
+/* Teil bereinigen: ungültige Dreiecke (NaN/Unendlich, 3MF-Index außerhalb der Vertex-Liste) verwerfen und
+   nach innen gewundene Teile drehen; beides mit Hinweis. Liefert null, wenn nichts übrig bleibt. */
+function sanitizePart(pos, label, notes, checkInvalid = true) {
+  if (checkInvalid) {
+    const c = dropInvalidTris(pos);
+    if (c.dropped) notes.push(label + ': ' + c.dropped + ' ungültige Dreieck(e) (NaN/Unendlich oder falscher Eckpunktindex) verworfen.');
+    pos = c.pos;
+  }
+  if (!pos.length) return null;
+  const w = fixWinding(pos);
+  if (w.flipped) notes.push(label + ': Netz war nach innen gewunden (negatives Volumen), Umlaufsinn wurde gedreht.');
+  return w.pos;
 }
 
-// entries: [{name, bytes: Uint8Array}] – ausgewählte oder gezogene Dateien
-function importModels(entries, zipLib) {
+/* ---------- Einstieg ---------- */
+function stlParts(fileName, bytes, notes = []) {
+  const base = fileName.replace(/^.*[\/]/, '');
+  const own = [];
+  const pos = readSTL(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), own);
+  own.forEach(m => notes.push(base + ': ' + m));
+  const bodies = splitBodies(pos);
+  const out = [];
+  bodies.forEach((p, i) => {
+    const name = bodies.length > 1 ? base + ' · Teil ' + (i + 1) : base;
+    const q = sanitizePart(p, name, notes, false);   // ungültige Dreiecke sind in readSTL schon entfernt
+    if (q) out.push({ name, pos: q });
+  });
+  return out;
+}
+
+// entries: [{name, bytes: Uint8Array}] – ausgewählte oder gezogene Dateien; occt nur für STEP nötig
+function importModels(entries, zipLib, occt) {
   const notes = [];
   let files = [];
   for (const e of entries) {
@@ -264,9 +293,10 @@ function importModels(entries, zipLib) {
       const zip = zipLib.unzipSync(e.bytes);
       const inner = Object.keys(zip).filter(k => MODEL_EXT.test(k) && !/(^|\/)(__MACOSX|\.)/.test(k) && zip[k].length);
       if (!inner.length) notes.push(e.name + ': keine STL/3MF darin.');
+      if (Object.keys(zip).some(k => STEP_EXT.test(k))) notes.push('STEP in einer ZIP wird nicht gelesen – die STEP-Datei direkt wählen.');
       files.push(...inner.map(k => ({ name: k.replace(/^.*\//, ''), bytes: zip[k], from: e.name })));
-    } else if (MODEL_EXT.test(e.name)) files.push(e);
-    else notes.push(e.name + ': nur STL, 3MF oder ZIP.');
+    } else if (DIRECT_EXT.test(e.name)) files.push(e);
+    else notes.push(e.name + ': nur STL, 3MF, STEP oder ZIP.');
   }
   // Makerworld-ZIPs enthalten oft dasselbe Modell als 3MF und als STLs: genau eine 3MF hat Vorrang.
   const tmf = files.filter(f => /\.3mf$/i.test(f.name));
@@ -283,7 +313,8 @@ function importModels(entries, zipLib) {
       const r = parse3MF(f.name, zipLib.unzipSync(f.bytes), zipLib);
       parts.push(...r.parts); notes.push(...r.notes);
       if (files.length === 1) threemf = r.threemf;
-    } else parts.push(...stlParts(f.name, f.bytes));
+    } else if (STEP_EXT.test(f.name)) parts.push(...stepParts(f.name, f.bytes, occt, notes));
+    else parts.push(...stlParts(f.name, f.bytes, notes));
   }
   if (files.length > 1 && tmf.length) notes.push('Mehrere 3MF: nur die Geometrie wird übernommen, nicht Platten und Einstellungen.');
   const name = entries.length === 1 ? entries[0].name.replace(/^.*[\\/]/, '') : parts.length + ' Teile';

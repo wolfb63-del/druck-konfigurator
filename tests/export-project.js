@@ -269,5 +269,22 @@ hp = runHoles(holeProject(two, { plate2: true }), (j, i) => i === 1 ? j.found : 
   check('Funktionsteil → gyroid', pat('general', 'balanced', 'medium') === 'gyroid', pat('general', 'balanced', 'medium'));
 }
 
+// Elefantenfuß: Datenblatt zeigt den Wert, der wirklich im Projekt steht (Sollwert direkt aus der .3mf-Vorlage gelesen,
+// nicht aus ORCA_TEMPLATES) – früher standen feste 0,1/0,15 mm da, der Export schrieb den Vorlagenwert (S1: 0,075 aus der neutralen Vorlage).
+{
+  const ids = vm.runInContext('BUILTIN.map(b=>b.id)', ctx);
+  for (const [printer, file, soll] of [['kobra_s1', 'kobra_s1_0.4.3mf', '0,075 mm'], ['snapmaker_u1', 'snapmaker_u1_0.4.3mf', '0,15 mm']]) {
+    const z = fflate.unzipSync(fs.readFileSync(path.join(ROOT, 'templates', file)));
+    const raw = JSON.parse(fflate.strFromU8(z['Metadata/project_settings.config'])).elefant_foot_compensation;
+    check('Elefantenfuß-Sollwert aus Vorlage ' + printer, String(raw).replace('.', ',') + ' mm' === soll, raw);
+    const shown = new Set();
+    for (const material of ids) {
+      const r = K.compute({ printer, nozD: '0.4', nozM: 'steel_hardened', material, object: 'general', goal: 'balanced', load: 'medium', support: 'auto', supportLevel: 'balanced', thresh: '45' }, null, { getMat: K.getMat, settings: K.store.settings });
+      r.ordered.forEach(g => g[1].forEach(x => { if (x[0] === 'Elefantenfußkompensation') shown.add(x[1]); }));
+    }
+    check('Datenblatt Elefantenfuß ' + printer + ' = Vorlage, für alle Materialien gleich', shown.size === 1 && shown.has(soll), [...shown].join(' | '));
+  }
+}
+
 console.log(pass + '/' + (pass + fail) + ' bestanden');
 process.exit(fail ? 1 : 0);

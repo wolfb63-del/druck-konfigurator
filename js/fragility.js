@@ -30,6 +30,7 @@ const FRAG_MIN_AREA = 20;          // mm²: so viel kritische/dünne Fläche, be
 const FRAG_MIN_SHARE = 0.01;       // … oder dieser Anteil der Oberfläche
 const FRAG_NECK_MIN = 2;          // mm: so weit muss ein schmaler Querschnitt nach oben reichen
 const FRAG_NECK_GROW = 2;         // … wobei der Trägheitsradius höchstens auf das Doppelte wächst
+const FRAG_WEAK_MAX = 10;         // höchstens so viele Schwachstellen in der Liste (schlimmste zuerst behalten)
 /* Zeitlimit (opts.deadline, Zeitpunkt in ms): die automatische Analyse für die Teileliste läuft im
    Hauptthread – bei sehr detailreichen Netzen bricht sie ab, statt die Seite minutenlang zu blockieren
    (gemeldet 2026-10-03). Abbruch = Fehler mit .timeout = true; ohne deadline wird immer zu Ende gerechnet.
@@ -426,6 +427,7 @@ function measureZSections(geom, lw, triOut, deadline) {
   };
   const cls = new Uint8Array(n);
   let worst = null;
+  const weakIs = [];          // auffällige Inseln: { I, k, rec } – je Insel, nicht je Scheibe (mehrere Stifte = mehrere Stellen)
   for (let k = 0; k < ns; k++) for (const I of layers[k]) {
     if (I.A < minArea || !(I.rg > 0)) continue;
     const above = I.top - zOf(k), slender = above / I.rg;
@@ -433,9 +435,31 @@ function measureZSections(geom, lw, triOut, deadline) {
     if (slender >= FRAG_SLENDER_WARN && !neckReaches(I, k, FRAG_NECK_GROW * I.rg)) continue;
     const c = slender >= FRAG_SLENDER_CRIT ? FRAG_CRIT : slender >= FRAG_SLENDER_WARN ? FRAG_WARN : FRAG_OK;
     if (c) for (const t of I.tris) if (cls[t] < c) cls[t] = c;
+    if (c) weakIs.push({ I, k, rec: { z: zOf(k) - mn[2], area: I.A, rg: I.rg, above, slender, cls: c } });
     if (!worst || slender > worst.slender) worst = { z: zOf(k) - mn[2], area: I.A, rg: I.rg, above, slender, cls: c };
   }
-  return { cls, worst, open, slices: ns };
+  return { cls, worst, weak: fragWeakSpots(weakIs), open, slices: ns };
+}
+
+/* Schwachstellen-Liste: auffällige Inseln, die in benachbarten Scheiben übereinanderliegen (Verbindung über
+   I.up), bilden eine Stelle (ein langer dünner Stift = eine Stelle, nicht 200; vier Stifte = vier Stellen).
+   Je Stelle gilt die schlankeste Insel; zVon/zBis ist die Höhe (mm über dem Bett), über die sie reicht.
+   Sortiert von unten nach oben; bei mehr als FRAG_WEAK_MAX bleiben die schlankesten.
+   Bekannte Grenze: nur der Querschnitt wird bewertet, nicht die Last – eine Stelle heißt „schlank“, nicht „bricht“. */
+function fragWeakSpots(weakIs) {
+  const idx = new Map(weakIs.map((w, i) => [w.I, i])), parent = weakIs.map((_, i) => i);
+  const find = i => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  weakIs.forEach((w, i) => { for (const J of w.I.up || []) { const j = idx.get(J); if (j !== undefined) parent[find(j)] = find(i); } });
+  const groups = new Map();
+  weakIs.forEach((w, i) => {
+    const r = find(i), g = groups.get(r);
+    if (!g) groups.set(r, { zVon: w.rec.z, zBis: w.rec.z, best: w.rec });
+    else { g.zVon = Math.min(g.zVon, w.rec.z); g.zBis = Math.max(g.zBis, w.rec.z); if (w.rec.slender > g.best.slender) g.best = w.rec; }
+  });
+  const spots = [...groups.values()].map(g => ({ z: g.best.z, zVon: g.zVon, zBis: g.zBis, area: g.best.area, rg: g.best.rg,
+    above: g.best.above, slender: g.best.slender, cls: g.best.cls }));
+  spots.sort((a, b) => b.slender - a.slender);
+  return spots.slice(0, FRAG_WEAK_MAX).sort((a, b) => a.z - b.z);
 }
 
 /* Gesamtergebnis je Teil. opts.lineWidth: Linienbreite der Düse in mm; opts.deadline: siehe fragCheckDeadline.
@@ -460,7 +484,7 @@ function analyzeFragility(geom, opts) {
   return {
     lineWidth: lw, level, reasons, cls, thinCls: th.cls, zCls: zs.cls, thick: th.thick,
     critArea, warnArea, thinCritArea: th.critArea, thinWarnArea: th.warnArea,
-    minThick: th.minThick, zWorst: zs.worst, openSegments: zs.open, inverted: bodies.inverted > 0, bodies: bodies.count,
+    minThick: th.minThick, zWorst: zs.worst, schwachstellen: zs.weak, openSegments: zs.open, inverted: bodies.inverted > 0, bodies: bodies.count,
     thresholds: { crit: FRAG_THIN_CRIT * lw, warn: FRAG_THIN_WARN * lw, slenderWarn: FRAG_SLENDER_WARN, slenderCrit: FRAG_SLENDER_CRIT }
   };
 }

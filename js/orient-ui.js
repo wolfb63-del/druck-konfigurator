@@ -47,6 +47,7 @@ function renderOrient() {
     $('orientInfo').classList.remove('busy');
     $('orientInfo').textContent = O_TF('Lage aus der 3MF bleibt erhalten – die Designer legen ihre Teile in der Regel schon richtig hin.');
     $('orientSuggest').classList.add('hidden');
+    $('orientCardsBox').classList.add('hidden');
     return;
   }
   const th = +$('thresh').value, cached = orientCache.get(part), job = ++orientJob;
@@ -54,6 +55,7 @@ function renderOrient() {
     $('orientInfo').textContent = O_TF('Prüfe mögliche Auflageflächen …');
     $('orientInfo').classList.add('busy');   // Fortschrittsbalken (css/ui-neu.css)
     $('orientSuggest').classList.add('hidden');
+    $('orientCardsBox').classList.add('hidden');
   }
   setTimeout(() => {
     if (job !== orientJob || part !== selectedPart()) return;
@@ -63,7 +65,27 @@ function renderOrient() {
   }, cached && cached.th === th ? 0 : 30);
 }
 
+/* Lage-Karten: die besten drei Seiten aus evaluateOrientations().results (bestes zuerst) mit Stützmenge, Auflage
+   und Höhe. Nur Darstellung – ein Klick dreht über setPartRotation wie „Übernehmen“. Die Bewertung ist die
+   Heuristik aus orient.js (Stützmenge, Auflage, Höhe), kein Druckergebnis. */
+const ORIENT_CARDS = 3;
+const sameRotation = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
+function renderOrientCards(res) {
+  const top = (res.results || []).slice(0, ORIENT_CARDS);
+  $('orientCardsBox').classList.toggle('hidden', !top.length);
+  $('orientCards').innerHTML = top.map((s, i) => {
+    const now = sameRotation(s.R, res.current.R);
+    return '<li><button type="button" class="orient-card" data-orient-card="' + i + '"' + (now ? ' aria-current="true"' : '') +
+      ' title="' + esc(O_TF('Diese Seite aufs Bett legen')) + '">' +
+      '<span class="oc-title"><span>' + esc(O_TF('Lage {n}', { n: i + 1 })) + '</span>' + (now ? '<span class="oc-now">' + esc(O_TF('aktuell')) + '</span>' : '') + '</span>' +
+      '<span>' + esc(supportText(s)) + '</span>' +
+      '<span>' + esc(O_TF('Auflage {c}', { c: mm2(s.contact) })) + '</span>' +
+      '<span>' + esc(O_TF('Höhe {h} mm', { h: O_NUM(s.height, 1) })) + '</span></button></li>';
+  }).join('');
+}
+
 function showOrientResult(part, res) {
+  renderOrientCards(res);
   const c = res.current;
   $('orientInfo').textContent = O_TF(c.contact < MIN_CONTACT_MM2 ? 'Aktuelle Lage: {s} · Auflage {c} – sehr wenig, Kippgefahr.' : 'Aktuelle Lage: {s} · Auflage {c}.', { s: supportText(c), c: mm2(c.contact) });
   const s = res.suggestion;
@@ -103,6 +125,12 @@ async function orientAll() {
 }
 
 document.addEventListener('click', e => {
+  const card = e.target.closest('[data-orient-card]');
+  if (card && orientable() && selectedPart()) {
+    const part = selectedPart(), res = orientResult(part, +$('thresh').value), s = res.results[+card.dataset.orientCard];
+    if (s) setPartRotation(part, s.R);
+    return;
+  }
   const b = e.target.closest('[data-orient]');
   if (!b || b.disabled || !orientable()) return;
   const part = selectedPart(), act = b.dataset.orient, th = +$('thresh').value;

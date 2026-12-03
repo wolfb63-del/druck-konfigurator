@@ -48,7 +48,7 @@ html[data-ui="neu"] .model-card { background: var(--sheet); }
 
 /* Breitere Auswahlspalte: in den halbbreiten Feldern (Priorität/Belastung) wurden längere Einträge wie
    „Maximale Stabilität“ abgeschnitten (gemeldet 2026-10-02). Gilt auch für „Schlicht“. */
-html[data-ui="neu"] .sheet { grid-template-columns: 360px 300px minmax(0, 1fr); }
+html[data-ui="neu"] .sheet { grid-template-columns: 360px 340px minmax(0, 1fr); }
 @media (max-width: 1240px) {
   html[data-ui="neu"] .sheet { grid-template-columns: 360px minmax(0, 1fr); }
 }
@@ -61,3 +61,140 @@ html[data-ui="neu"] .brand-bw-mark { width: 54px; height: 36px; flex: none; }
 html[data-ui="neu"] .brand-word { display: flex; flex-direction: column; line-height: 1.15; }
 html[data-ui="neu"] .brand-word b { font-size: 15px; font-weight: 600; letter-spacing: .08em; text-transform: none; color: #fff; }
 html[data-ui="neu"] .brand-word small { font-size: 12px; letter-spacing: .06em; text-transform: none; color: #bdb8ad; }
+
+/* Druck-Feedback beim Aufsetzen, nicht erst beim Loslassen (Apple: Reaktion ohne Verzögerung).
+   Knöpfe geben leicht nach, Listenzeilen und Tabs werden abgedunkelt bzw. gedämpft statt skaliert.
+   Gilt auch für „Schlicht“ und „Retro“; „Original“ bleibt unverändert. */
+html[data-ui="neu"] .btn,
+html[data-ui="neu"] .btn-accent,
+html[data-ui="neu"] .orient-tools button,
+html[data-ui="neu"] .hud button,
+html[data-ui="neu"] .orient-card,
+html[data-ui="neu"] .menu-btn,
+html[data-ui="neu"] .tabs button,
+html[data-ui="neu"] .linkbtn {
+  transition: transform var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease), filter var(--t-fast);
+}
+html[data-ui="neu"] .printer-switch button {
+  transition: background var(--t-norm) var(--ease), color var(--t-fast), transform var(--t-fast) var(--ease);
+}
+html[data-ui="neu"] .btn:not(:disabled):active,
+html[data-ui="neu"] .btn-accent:not(:disabled):active,
+html[data-ui="neu"] .orient-tools button:not(:disabled):active,
+html[data-ui="neu"] .hud button:not(:disabled):active,
+html[data-ui="neu"] .orient-card:not(:disabled):active,
+html[data-ui="neu"] .printer-switch button:not(:disabled):active {
+  transform: scale(.97);
+}
+html[data-ui="neu"] .menu-btn:active,
+html[data-ui="neu"] .linkbtn:active,
+html[data-ui="neu"] .tabs button:not([aria-selected="true"]):active { opacity: .6; }
+html[data-ui="neu"] .menu-list button:not(:disabled):active,
+html[data-ui="neu"] .part-list button:not(:disabled):active,
+html[data-ui="neu"] .pick-list button:not(:disabled):active { filter: brightness(.94); }
+
+/* ===== Hierarchie, Akzent und Schrift (Design-Prüfung nach Apple-Prinzipien, 2026-10-29) =====
+   Ziel: Die Akzentfarbe markiert nur noch das Wichtigste (Export, Auswahl, Kennwert, Links); Beschriftungen
+   werden leise; die Druckbarkeits-Ampel führt die Modellspalte an. Nur CSS, kein Markup und keine Logik geändert.
+   „Schlicht“ und „Retro“ überschreiben bei Bedarf weiter (liegen im Cascade später). */
+
+/* A) Akzent sparsam: Dekoration neutral, Bedeutung bleibt farbig */
+html[data-ui="neu"] .result::before {
+ display: none;
+}
+html[data-ui="neu"] .eyebrow,
+html[data-ui="neu"] .ed-group h4 {
+ color: var(--ink-3);
+}
+html[data-ui="neu"] .tab-badge {
+ background: var(--ink-2); color: var(--sheet);
+}
+html[data-ui="neu"] .part-scope {
+ background: var(--paper); border-left-color: var(--rule-strong);
+}
+html[data-ui="neu"] .export-cta {
+ border-color: transparent;
+}
+html[data-ui="neu"] .tabs button[aria-selected="true"] {
+ box-shadow: inset 0 2px 0 var(--accent);
+}
+
+/* B) Schrift: gesperrte Versalien nur noch für die kleinen Rubrikzeilen (.eyebrow); der Rest Satzschrift */
+html[data-ui="neu"] .field label,
+html[data-ui="neu"] .order-title,
+html[data-ui="neu"] .ed-group h4,
+html[data-ui="neu"] .slots legend {
+ text-transform: none; letter-spacing: .01em; font-weight: 600;
+}
+html[data-ui="neu"] .field label,
+html[data-ui="neu"] .slots legend {
+ font-size: 13px;
+}
+html[data-ui="neu"] .order-title {
+ font-size: 14px;
+}
+html[data-ui="neu"] .ed-group h4 {
+ font-size: 14px;
+}
+html[data-ui="neu"] .eyebrow {
+ letter-spacing: .08em;
+}
+html[data-ui="neu"] .menu-btn {
+ letter-spacing: 0; font-weight: 500;
+}
+html[data-ui="neu"] .nozzle,
+html[data-ui="neu"] .printer-switch button small {
+ text-transform: none; letter-spacing: .02em;
+}
+html[data-ui="neu"] .printer-switch button small {
+ font-size: 12px;
+}
+/* große Schrift enger und straffer, kleine bleibt offen (Tracking und Zeilenhöhe wachsen mit der Größe) */
+html[data-ui="neu"] .result-head h2 {
+ font-size: 28px; line-height: 1.1; letter-spacing: -.02em;
+}
+html[data-ui="neu"] .spec-cell .v {
+ font-size: 22px; line-height: 1.15; letter-spacing: -.01em;
+}
+html[data-ui="neu"] .ampel-note {
+ font-size: 28px; line-height: 1; letter-spacing: -.02em;
+}
+/* Ersatzschriften: erst Systemschrift, nicht „Arial Narrow“ (Bahnschrift gibt es nur unter Windows) */
+html[data-ui="neu"] { --f-display: Bahnschrift, "SF Pro Display", "Segoe UI Variable Display", system-ui, sans-serif; }
+
+/* C) Modellspalte: zwei Stufen. Die Ampel ist die schnelle Antwort „druckbar?“ und steht als eigene Fläche oben;
+   Lage, Bohrlöcher und Stabilität sind Detail und treten zurück (leisere Trennlinie, kleinere Schrift, mehr Luft). */
+html[data-ui="neu"] .model-card {
+ padding: 16px;
+}
+html[data-ui="neu"] .ampel-box {
+ margin: 16px 0 0; padding: 14px 16px 12px; border: 0; border-radius: var(--r-m); background: var(--paper);
+}
+html[data-ui="neu"] .ampel-kopf {
+ margin-top: 8px; padding: 10px 12px; gap: 12px; align-items: center;
+}
+html[data-ui="neu"] .ampel-gruende {
+ margin-top: 10px; font-size: 13.5px;
+}
+html[data-ui="neu"] .orient,
+html[data-ui="neu"] .holes,
+html[data-ui="neu"] .stab {
+ margin-top: 24px; padding-top: 16px; border-top-color: var(--rule);
+}
+html[data-ui="neu"] .orient p,
+html[data-ui="neu"] .holes p,
+html[data-ui="neu"] .stab p,
+html[data-ui="neu"] .orient-cards,
+html[data-ui="neu"] .stab-advice {
+ font-size: 13px; color: var(--ink-2);
+}
+html[data-ui="neu"] .orient-tools {
+ margin-top: 12px; gap: 8px;
+}
+html[data-ui="neu"] .orient-suggest {
+ margin-top: 12px;
+}
+html[data-ui="neu"] .part-list {
+ margin-top: 12px;
+}
+

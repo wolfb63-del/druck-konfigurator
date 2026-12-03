@@ -29,8 +29,36 @@ function renderHoles() {
     return '<li><label><input type="checkbox" data-hole="' + h.id + '"' + (chosen.has(h.id) ? ' checked' : '') + '>' +
       '<span><b>' + H_TF('Loch {id}', { id: h.id }) + '</b> · Ø ' + H_NUM(2 * h.r, 1) + ' mm · ' + H_TF('{d} mm tief', { d: H_NUM(h.depth, 1) }) + ' · ' + H_TF(AXIS_LABEL[h.axis]) + '<small>' + at + '</small></span></label></li>';
   }).join('');
-  $('holeAll').classList.toggle('hidden', cands.length < 2);
+  const all = holesForAllParts();
+  $('holeAll').classList.toggle('hidden', cands.length < 2 && !all);
+  $('holeAll').textContent = H_TF(all ? 'Alle an/aus (alle Teile)' : 'Alle an/aus');
+  renderHoleTotal();
 }
+
+// Bei „Alle Teile gleich“ gilt „Alle an/aus“ für die Löcher aller Teile (Löcher selbst sind je Teil verschieden)
+function holesForAllParts() { return !!project && !!project.syncAll && project.parts.length > 1; }
+
+// Summe über alle Teile des Projekts (bei vielen Teilen nicht jedes einzeln anwählen)
+function holeTotals() {
+  let found = 0, chosen = 0, parts = 0;
+  for (const p of project.parts) {
+    const c = partHoles(p).length;
+    if (!c) continue;
+    parts++; found += c; chosen += (p.holes || []).length;
+  }
+  return { found, chosen, parts };
+}
+function renderHoleTotal() {
+  const many = project && project.parts.length > 1;
+  $('holeAllParts').classList.toggle('hidden', !many);
+  const t = many ? holeTotals() : null;
+  $('holeTotal').textContent = t && t.found ? H_TF('Alle Teile: {c} von {f} Löchern in {p} Teilen angehakt.', { c: t.chosen, f: t.found, p: t.parts }) : '';
+}
+$('holeAllParts').addEventListener('click', () => {
+  const t = holeTotals(), all = t.found > 0 && t.chosen === t.found;
+  for (const p of project.parts) p.holes = all ? [] : partHoles(p).slice();
+  renderHoles();
+});
 
 $('holeList').addEventListener('change', e => {
   const cb = e.target.closest('[data-hole]'); if (!cb) return;
@@ -38,9 +66,11 @@ $('holeList').addEventListener('change', e => {
   const ids = new Set((part.holes || []).map(h => h.id));
   if (cb.checked) ids.add(+cb.dataset.hole); else ids.delete(+cb.dataset.hole);
   part.holes = cands.filter(h => ids.has(h.id));
+  renderHoleTotal();
 });
 $('holeAll').addEventListener('click', () => {
   const part = project.parts[project.selected], cands = partHoles(part);
-  part.holes = part.holes && part.holes.length === cands.length ? [] : cands.slice();
+  const off = !!part.holes && part.holes.length === cands.length && cands.length > 0;   // Stand des gewählten Teils entscheidet
+  (holesForAllParts() ? project.parts : [part]).forEach(p => { p.holes = off ? [] : partHoles(p).slice(); });
   renderHoles();
 });

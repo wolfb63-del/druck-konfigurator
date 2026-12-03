@@ -4,6 +4,121 @@ Alle nennenswerten Änderungen am Druck-Konfigurator. Versionen folgen [SemVer](
 
 ## [Unreleased]
 
+## [6.7.0] – 2026-12-03
+
+### Behoben (Prüfung vor der Veröffentlichung)
+- **Mehrere Teile:** Schrägnaht, Absatz-Glättung und Stützen-Haftung des Hauptteils galten für alle Teile. Ein Teil, das sie nicht haben soll (TPU, Schalter aus, Füllung 100 %), bekommt am Objekt jetzt wieder den Wert der Vorlage. Test `tests/naht-je-teil.js`.
+- **Druckplatte:** Die Sperre folgt auch beim Snapmaker U1 ausschließlich den Orca-Profilen; Platten von Drittanbietern, die dort fehlen, kennt sie nicht.
+
+### Geändert (Ansicht)
+- Standard-Ansicht ist wieder **Original**; eine gespeicherte Wahl bleibt erhalten.
+
+### Neu (steile Überhänge)
+- **„Steile Überhänge“** (Schalter im Hauptformular, je Teil, Vorgabe „Automatisch“): Hat das Teil mindestens 100 mm² und 1 % der Oberfläche über 60° (bis 80°), schaltet der Konfigurator „Überhang umkehren“ ein (`overhang_reverse`) und senkt bei 0,4er Düse die Schichthöhe auf 0,12 mm (nicht bei „Schneller Druck“, nicht bei Farbwechseln aus der Datei). Nicht bei TPU und HueForge.
+- Stand der Prüfung: Druckvergleich am 2026-12-01 (U1, PLA, 0,2 mm, je ein Druck, nach Foto): die 65°-Unterseite wurde mit Umkehr deutlich gleichmäßiger, die Kante bog sich in beiden Drucken hoch, bei 55°/60° kein klarer Unterschied. **0,12 mm ist noch nicht per Druck bestätigt.**
+- Mehrere Teile: Die feine Schicht gilt für die ganze Platte, Deck- und Bodenschichten werden umgerechnet – außer das Hauptteil steht auf „Schneller Druck“ oder ein TPU- oder Mehrfarb-Teil ist im Projekt (ist das Hauptteil selbst steil, gilt seine Schicht trotzdem für alle). Teile ohne Bedarf bekommen die Umkehr am Objekt abgeschaltet. Der Stützen-Z-Abstand bleibt unverändert; ein mehrfarbiges Teil senkt die Schichthöhe nicht selbst.
+- Test: `node tests/steile-ueberhaenge.js`.
+
+### Behoben (3MF übernehmen)
+- Von OrcaSlicer gespeicherte Dateien mit `<object id="…" auto_drop="1">`: Slot und eigene Werte je Teil wurden nicht geschrieben, das Teil druckte mit dem Werkzeug aus der Quelldatei.
+- War in der Quelldatei „Überhang umkehren“ an, schaltete der Export es aus. Es bleibt jetzt an, auch wenn „Steile Überhänge“ auf „Aus“ steht.
+
+### Neu (Schrägnaht, Übergangs-Glättung, Stützen)
+- **Schrägnaht:** Die Z-Naht wird als Orca-Scarf-Seam gedruckt (`seam_slope_type=external`, nur an glatten Wänden, auch Innenwände, Nahtspalt 0 %). Standard an, bei TPU aus; je Filament im Editor abschaltbar („Naht und Übergänge“).
+- **Absatz am Übergang Füllung → Wände:** Bei Füllung unter 100 % setzt der Export Wandüberlappung 25 %, „Vertikale Schalendicke sicherstellen: moderat“ und Mindestschichtzeit 8 s. Heuristik gegen den Absatz durch verschiedene Dichte und Abkühlung, nicht gemessen; je Filament abschaltbar.
+- **Stützen:** Brim unter den Baumstützen (4 mm) für bessere Haftung am Bett, Schnittstellen-Geschwindigkeit höchstens 40 mm/s (glattere Auflage, leichter lösbar). Nicht bei TPU.
+- **Schalter im Hauptformular:** „Schrägnaht“ und „Absatz glätten“ (Ein/Aus) stehen unter „Stützreduzierung“, je Teil gespeichert. Der Filament-Editor behält die Standardvorgabe je Filament; beide müssen „Ein“ sein.
+- Test: `node tests/naht-uebergang.js`. Ohne Orca-CLI-Prüfung der Schlüsselwerte (Orca hier nicht installiert), Testdruck nötig.
+
+### Neu (Linux-Unterstützung)
+- **`konfigurator-starten.sh`:** Linux/Mac-Gegenstück zu „Konfigurator starten.cmd“ (lokaler Server, öffnet den Browser, erkennt einen bereits laufenden Server).
+- **`tools/plattform.js`:** plattformabhängige Standardpfade für OrcaSlicer-Profile, `orca-slicer` und Chrome (Windows, Linux, macOS); weiterhin per `ORCA_PROFILES`, `ORCA`, `CHROME` überschreibbar. Build-Werkzeuge und Orca-Tests nutzen sie statt fest eingebauter Windows-Pfade.
+
+### Neu (Drucker-IP folgt dem Router)
+- **Live-Abfrage findet den Drucker nach einem IP-Wechsel selbst:** Antwortet die gespeicherte Adresse nicht (z. B. nach einem Router-Neustart), sucht der lokale Server (`tools/serve.py`, Endpunkt `/api/printers`) das eigene /24-Netz nach Port 7125 ab und erkennt Snapmaker U1 (Objekt `extruder1`) und Kobra S1 (Objekt `fan_generic box_fan`) am Inhalt. Die neue Adresse wird gespeichert, ein Hinweis erscheint. Nur lesende GET-Anfragen, nur beim Start über „Konfigurator starten.cmd“. Tests: `python tests/printer-scan.py`, `node tests/printer-link-move.js`.
+
+### Geändert (Stützen PETG, Schnittstelle glatter)
+- **Kobra S1, PETG: Z-Abstand wieder + 0,05 mm (0,25 mm bei 0,2 mm Schicht)** statt + 0,10 mm. Grund: Echtdruck am 2026-11-20 mit 0,30 mm, 2 oberen Schnittstellenschichten und 0,50 mm Schnittstellenabstand – Unterseite sehr rau, Stützen lösten sich leicht (die Bahnen hängen zwischen den Stützlinien durch). Damit gilt für alle Drucker + 0,05 mm.
+- **PETG, Stufen „sicher“ und „ausgewogen“: 4 obere Schnittstellenschichten und 0,20 mm Schnittstellenabstand** (vorher 2 Schichten, 0,50 mm). „Reduziert“, „Minimal“, PLA, ABS, ASA und TPU unverändert. Startwert nach allgemeiner PETG-Empfehlung, noch nicht per Druckvergleich bestätigt; Grenze im HANDBUCH.
+- Test: `node tests/support-zgap.js` (16 Prüfungen, Sollwerte als feste Zahlen).
+- Folgender Eintrag gilt für den Stand bis 2026-11-19:
+
+- **Oberer Z-Abstand der Stützen bei PETG je Drucker:** Kobra S1 Schichthöhe + 0,10 mm (bei 0,2 mm Schicht 0,30 statt 0,25 mm), Snapmaker U1 und alle anderen Drucker weiter + 0,05 mm (0,25 mm). Grund: Druckvergleich am 2026-11-05 mit Prüfkörper „Brücke", je ein Teil pro Variante, subjektive Bewertung. S1: 0,30 mm löste sich leichter, Schnittstelle glatter. U1: 0,25 mm löste sich schon gut mit der besseren Schnittstelle, 0,30 mm machte sie nur rauer. Größerer Schnittstellenabstand (1,0 mm) mit 1 Lage machte auf beiden Druckern die Oberfläche rauer und wurde nicht übernommen. PLA/ABS/TPU unverändert (nicht getestet).
+
+### Neu (Alle Teile gleich)
+- **Schalter „Alle Teile gleich“** in der Teile-Karte (ab zwei Teilen): Ist er an, gelten Filament, Objektart, Priorität, Belastung, Support und Stützreduzierung für alle Teile – wer mit dem Vorschlag der Objekt-Erkennung nicht einverstanden ist, ändert sie nur noch einmal. Beim Einschalten werden die Werte des gewählten Teils für alle übernommen (vorher einzeln geänderte Werte werden dabei überschrieben); der Slot bleibt je Teil. Aus ist die Voreinstellung, ausgeschaltet gilt wieder alles je Teil.
+- **Bohrlöcher:** Bei eingeschaltetem Schalter gilt **„Alle an/aus“ (alle Teile)** für die erkannten Löcher aller Teile. Die einzelnen Häkchen bleiben je Teil, weil die Löcher je Teil verschieden sind. Bekannte Grenze: Welche Teile „Alle an“ bekommen, entscheidet der Stand des gewählten Teils (voll → alle aus, sonst alle an).
+- Regressionstest `tests/part-sync.js` (15 Prüfungen, Ablauf mit Attrappen für die Oberfläche).
+
+### Neu (STEP-Dateien als Modell)
+- **STEP laden (.step, .stp):** Das Modell lässt sich jetzt auch als CAD-Datei öffnen (Datei wählen oder ins Fenster ziehen, auch zusammen mit STL/3MF). Körper, deren Hüllquader sich berühren oder überlappen, bleiben ein Teil (wie bei STL), sonst lägen die Körper einer Baugruppe im Slicer als getrennte Objekte und wären nicht als ein Bauteil druckbar; nur auf dem Bett getrennte Körper werden getrennte Teile. Baugruppen-Platzierungen bleiben erhalten, die Einheit der Datei (mm, Zoll, m) wird in Millimeter umgerechnet. Das Netz ist eine Näherung (Abweichung ca. 0,1 % der Modellgröße); der Import nennt das im Hinweis.
+- **Neue mitgelieferte Bibliothek:** `vendor/occt-import-js.js` und `vendor/occt-wasm.js` (occt-import-js 0.0.23, OpenCascade als WebAssembly, LGPL-2.1, Lizenztexte daneben). Das WASM liegt als Base64 in einer Skriptdatei, damit es auch per Doppelklick (file://) startet. Geladen wird sie erst, wenn eine STEP-Datei gewählt wird; sonst bleibt der Start so schnell wie bisher. Das WASM ist eine Binärdatei, die nicht im Quelltext geprüft werden konnte (siehe THIRD_PARTY_NOTICES.md).
+- Neuer Regressionstest `tests/step.js` (33 Prüfungen) mit Testdateien aus der Konstruktion (`tests/step-fixture.js`: Quader in mm, Zoll und m, Sollmaße und Volumen unabhängig berechnet). Optional mit echten CAD-Dateien über `STEP_TESTDATA=<Pfad>` (39 Prüfungen: Baugruppe mit 18 Körpern wird ein Teil, Gesamtvolumen bleibt gleich; abgerundeter Würfel).
+- Meldung bei falschem Dateityp nennt jetzt „STL, 3MF, STEP oder ZIP“ (deutsch und englisch).
+
+### Bekannte Grenzen (STEP)
+- STEP **in einer ZIP** wird nicht gelesen (nur STL/3MF darin; der Import sagt das jetzt im Hinweis); die Datei direkt wählen.
+- Doppelte oder überlappende Körper werden zusammengefasst, aber nicht verschmolzen oder entdoppelt; im Slicer können dort Doppelwände entstehen.
+- Das Zusammenfassen nutzt den Hüllquader und ist grob: zwei ineinander verschachtelte, sich nicht berührende Körper (z. B. Hülse mit losem Einsatz) gelten als ein Teil. Abstand ab 0,05 mm trennt.
+- Farben und Materialien aus der STEP-Datei werden nicht übernommen, nur die Form.
+- Sehr feine gekrümmte Details können gröber ausfallen als in der CAD-Datei (Netz-Näherung).
+
+### Neu (Ansicht „Retro 2000“)
+- **Ansicht „Retro 2000“:** Gerätedesign der Jahrtausendwende mit schwarzem Gehäuse, Tahoma-Fließtext und grüner LED-Beschriftung mit Leuchten (Menü Ansicht). Immer dunkel, nur am Bildschirm; der Ausdruck bleibt hell. Akzent ist für alle Drucker LED-Grün.
+- **Menü Ansicht:** zeigt nur noch die Namen (Original, Verbesserte Lesbarkeit, Schlicht, Retro 2000), keine Beschreibungen mehr.
+- **Cockpit:** Die 3D-Vorschau ist schmaler (0,8 statt 1,2 Anteile), das Ergebnis breiter.
+- Regressionstest: `tests/ui-neu.js` um Retro erweitert (129 Prüfungen: Kontraste, Geltungsbereich, Umschalter, Menü). `tests/screenshot.html` kennt jetzt `ui=`, `theme=`, `cockpit=1` und `click=`.
+
+### Geändert (Cockpit, Abgleich mit Apples Human Interface Guidelines)
+- **Statusstreifen:** Klick bei „Achtung“ springt zur Achtung-Meldung (sie steht außerhalb der Schubladen); ohne Achtung öffnet er die Schublade „Hinweise“, scrollt sie ins Bild und setzt den Fokus auf den Reiter. Pfeil, Hover- und Fokuszustand zeigen, dass der Streifen ein Knopf ist; der Rand hat jetzt mindestens 3:1 Kontrast (vorher rund 2:1).
+- **Reiter „Hinweise“:** Der Zähler zählt nur noch, was in der Schublade steht (ohne Achtung). Vorher stimmte die Zahl nicht mit dem Inhalt überein.
+- **Schubladen:** Die Schublade wechselt bei neuer Achtung nicht mehr von selbst (die Achtung steht ohnehin sichtbar darüber, die Ansage für Screenreader bleibt). Reiter „Reihenfolge“ heißt jetzt „Slicer-Reihenfolge“. Die Panels sind per Tab erreichbar.
+- **Statusstreifen vor der ersten Berechnung:** bleibt leer statt grün „Keine Warnungen“ zu zeigen.
+- **Kontrast und Hochkontrast:** Cockpit-Streifen und Reiter berücksichtigen `prefers-contrast: more` und `forced-colors`. Übrige Oberfläche unverändert.
+- Regressionstest: `tests/cockpit-panels.js` (17).
+
+### Neu (Bohrlöcher bei vielen Teilen)
+- **Bohrlöcher:** Neuer Knopf „Alle Löcher aller Teile an/aus“ (ab 2 Teilen) und eine Summenzeile „Alle Teile: x von y Löchern in z Teilen angehakt“. Bisher mussten bei Projekten mit vielen Teilen (z. B. 24) die Löcher Teil für Teil angehakt werden.
+
+### Behoben (zweite unabhängige Prüfung der neuen Teile)
+- **Bohrlöcher:** Ein Sackloch mit rundem Grund (Halbkugel, Verrundung) galt nach der Kugelhohlraum-Korrektur nicht mehr als Loch. Die Kugel-Erkennung verlangt jetzt zusätzlich, dass n·Achse über die Tiefe das Vorzeichen wechselt (Kugel) und nicht auf einer Seite bleibt (Rundboden). Außerdem lief die Randsuche für flache Löcher je Gruppe über alle Dreiecke: 900 Löcher in einer 1-mm-Platte brauchten 64 s statt 1,7 s; jetzt wird die Menge steiler Flächen einmal je Achse gebildet.
+- **Schwachstellen:** Mehrere gleichartige Stifte zählten als eine Stelle (4 Stifte → 1). Gruppiert wird jetzt je Insel über die Verbindung nach oben, nicht je Scheibe. Folge: Ampel-Abzug und Ringe in der Ansicht stimmen.
+- **Windung:** Offene Flächenstücke (Reliefs, Lithophan-Oberseiten) wurden nach zufälligem Volumenvorzeichen gedreht. Gedreht wird nur noch, wenn höchstens 5 % der Kanten nicht zu genau zwei Dreiecken gehören.
+- **Ampel:** Score 80 (grün) und 79 (gelb) zeigten beide die Note 1,8; die Note wird jetzt auf 0,1 aufgerundet. Ein Teil in Bettgröße plus Float32-Rauschen (256,00003 auf 256 mm) galt als zu groß; Toleranz 0,1 mm.
+- **Englische Oberfläche:** Die neuen Import-Hinweise (ungültige Dreiecke, gedrehte Windung) erscheinen übersetzt.
+- Regressionstests: `tests/pruefbefunde-orig.js` (49), `tests/fragility.js` (63), `tests/ampel.js` (63), `tests/i18n-ui.js` (58).
+
+### Bekannte Grenzen (aus der Prüfung, nicht behoben)
+- **Gemischte Windung in einem Teil:** Besteht ein Teil aus überlappenden Körpern mit unterschiedlicher Windung (z. B. 3MF-Objekt mit mehreren Komponenten), entscheidet das Gesamtvolumen; der kleinere Körper kann danach falsch gewunden sein. Getrennte Körper einer STL werden je Teil richtig behandelt.
+- **Grobe Kugelhohlräume:** Ein Kugelhohlraum mit nur 5, 7 oder 9 Breitenringen (grobe Netze) kann noch als Bohrloch gemeldet werden; ab 10 Ringen und bei Ikosphären nicht.
+- **Auszugsschräge:** Löcher mit mehr als ca. 1° Schräge werden bei großer Tiefe nicht erkannt (so auch im Original); flache Löcher bis 5°.
+- **Löcher in Platten unter 1 mm** werden nicht erkannt (HOLE_MIN_DEPTH, wie im Original).
+- **Ampel „Sehr schlank“** nutzt die kleinere Grundmaßseite: eine stehende dünne Wand (100 × 2 × 50) und ein flacher Ring können deshalb Abzüge bekommen. Heuristik, kein Rechenfehler.
+
+### Neu
+- **Druckbarkeits-Ampel:** Note 1,0 (gut) bis 5,0 (kritisch) mit Ampelfarbe und bis zu drei Hauptgründen oben in der Modell-Karte (neues, DOM-freies `js/ampel.js`, Anzeige in `js/panel.js`). Eingaben: Überhang, Auflage, Wandstärke, Schwachstellen in Z, Schlankheit, Hinweise, Bettgröße. Die Gewichte sind eine gesetzte Heuristik ohne unabhängige Quelle (Kommentar im Code, Abschnitt im Handbuch); `tests/ampel.js`.
+- **Schwachstellen-Liste in Z:** `analyzeFragility()` liefert zusätzlich `schwachstellen` (Höhe, Schlankheit, Material darüber, je Stelle zusammengefasst, höchstens 10); bestehende Felder unverändert. Anzeige als Liste in der Stabilitäts-Karte und als gelbe Ringe in der 3D-Ansicht „Stabilität“.
+- **Lage-Karten:** Die drei am besten bewerteten Seiten als Karten mit Stützmenge, Auflage und Höhe; Klick dreht das Teil in diese Lage.
+- **Objekt-Vorschlag als Karte:** Die automatische Wahl unter „Objekt“ ist klar als Vorschlag gekennzeichnet (Badge, gestrichelter Rahmen), nennt die damit festgelegten Werte (Wandlinien, Deck-/Bodenschichten, Füllung) und bietet „Passt so“, „Anders wählen“ und die Zweitwahl „Stattdessen: …“. „Unsicherer Vorschlag“ in Warnfarbe, wenn mehrere Merkmale mit verschiedenen Objekten zutreffen oder der Messwert höchstens 25 % von der Schwelle entfernt ist (gesetzte Heuristik). `detectObject` liefert dafür zusätzlich `alt`, `unsure`, `unsureWhy`; bestehende Felder unverändert; `tests/object-detect.js` (8 neue Tests).
+- **Vorschau neben den Werten (`js/dock.js`):** Auf Fenstern ab 1400 px legt ein Schalter in der Tab-Leiste die 3D-Ansicht in die dritte Spalte über das Datenblatt (klebt beim Scrollen). Vorgabe aus, Wahl bleibt im Browser. Der Reiter „3D-Ansicht“ ist dann ausgeblendet. Noch nicht visuell abgenommen.
+- **Cockpit (Schalter in der Tab-Leiste, `js/dock.js`, Regeln `body.cockpit` in `css/ui-gemeinsam.css`):** Ab 1700 × 700 px alles auf einer Seite ohne Seitenscrollen – vier Spalten: Auswahl, Modell (Teile, Ampel, Lage, Löcher, Stabilität), kompakte 3D-Vorschau (rund 40 % schmaler als zuerst) und Ergebnis mit klebendem Export-Kasten. Werkzeugleisten der Vorschau liegen im Fluss und überdecken sich nicht. Hilfetexte unter den Feldern entfallen, die Erklärung der Vorschlags-Karte wird Tooltip. Vorgabe aus. Gemessen in mehreren Fenstergrößen: kein Seitenscrollen, keine abgeschnittenen Inhalte, keine überlappenden Leisten. Bedientest-Abweichungen im Cockpit sind Absicht (kleine Mini-Vorschau ausgeblendet, Reiter „3D-Ansicht“ ersetzt).
+- **Cockpit, Schritt 2 (`js/cockpit-panels.js`):** Statusstreifen im Ergebnis („4 Hinweise“, Farbe nach Schwere, Klick öffnet die Schublade; neue „Achtung“-Meldungen klappen sie von selbst auf) und Schubladen statt vier Listen untereinander (Hinweise · Reihenfolge · Stützen · JSON-Import, ein Reiter-Streifen, Pfeiltasten, Wahl bleibt gespeichert). Die Ergebnis-Spalte ist dadurch von etwa 3650 auf etwa 1570 px verkürzt. Außerhalb des Cockpits unverändert (die Klappbereiche werden dort in ihren alten Zustand zurückgesetzt). Die Vorschlags-Karte ist im Cockpit kompakter (ohne Werte-Zeile, Erklärung als Tooltip, „Anders wählen“ entfällt, die Auswahl steht direkt darüber). Hook: `panel.js` ruft `window.cockpitStatus(achtung, hinweise)`.
+- **Druckplatte (Auswahl neben der Düse):** Wie in OrcaSlicer: Cool Plate (glatt), Textured PEI, High Temp, Engineering; Vorgabe „wie Vorlage“. Der Export setzt `curr_bed_type` und schreibt die Betttemperatur nur in das Feld der gewählten Platte (ohne Auswahl wie bisher in alle vier). Hinweise: PETG/TPU auf glatter PEI (Klebestift), ABS/ASA auf der Cool Plate. Die Hinweise sind allgemeine Erfahrungswerte, keine Messung; Supertack ist nicht dabei (Wert in der Orca-Konfiguration nicht geprüft). Änderung in `js/export3mf.js` (freigegeben), `engine.js` unverändert. Test `tests/plattentyp.js`.
+- **Druckplatte passend zum Filament:** Platten, die laut Orca-Systemprofil des Druckers für das gewählte Filament nicht vorgesehen sind (Plattentemperatur 0), sind in der Auswahl gesperrt und mit Grund beschriftet; ein Materialwechsel setzt eine nun unpassende Wahl auf „wie Vorlage“ zurück. Quellen: `js/orca-plates.js` (erzeugt von `tools/build-orca-plates.js`, für Kobra S1 und U1) bzw. die Druckerdaten bei Orca-Druckern; ohne Profildaten bleibt alles erlaubt. Der Hinweis „ABS/ASA auf Cool Plate“ entfällt (nur ABS belegt). Test `tests/plattenwahl.js`.
+- **Druckplatte, Nachbesserungen aus dem runden Tisch:** Die gewählte Platte bleibt gespeichert, wenn sie für ein anderes Material gesperrt ist (kurzer Wechsel auf ABS löscht sie nicht mehr). Eine sichtbare Zeile unter dem Feld begründet die Sperre und meldet das Zurücksetzen; „wie Vorlage“ zeigt den tatsächlichen Plattentyp der Vorlage. Der Export bekommt den Plattentyp als Wert `r.plateType` (kein Zugriff mehr auf die Oberfläche aus `export3mf.js`), setzt `curr_bed_type` auch, wenn die Vorlage den Schlüssel nicht kennt (als „fehlt in der Vorlage“ gemeldet), und meldet im Teile-Plan, wenn ein Zusatzteil mit anderem Material auf der gewählten Platte nicht vorgesehen ist.
+- **Druckplatte, zweite Runde:** Mit gewählter Platte gilt die Betttemperatur aus dem Orca-Profil des Druckers (Anzeige und Export, Abweichung vom Datenblatt steht in der Zeile „Heizbett“; Profilwert 0 = Datenblattwert). Die Platte wird je Drucker gemerkt. Die Sperre nutzt Profile mit Vererbung im eigenen Hersteller (bestätigt an der in Orca gespeicherten U1-Vorlage: PLA läuft dort nur auf der High Temp Plate); `js/orca-plates.js` enthält jetzt alle 981 Orca-Drucker. Stützmaterial-Profile werden nicht als Sperre genutzt. Barrierefreiheit: Hinweisbereich und Statusstreifen als Live-Regionen (Ansage nur bei Änderung), vollständiges Reiter-Muster (aria-controls, tabpanel, Pos1/Ende), Fußzeile im Cockpit nicht mehr abgeschnitten. Erzeugungsskript nennt Orca-Version und Datum und meldet doppelte Profilnamen.
+- **TPU nur über den manuellen Slot (Kobra S1):** Die ACE führt kein TPU zu. Bei TPU auf der Kobra S1 meldet das Datenblatt eine „Achtung“ (Spule am manuellen Slot / externen Spulenhalter einlegen, nicht in einen ACE-Slot), und der Export-Dialog nennt es oberhalb der Slot-Wahl. Das Merkmal `noFlexFeeder` steht im Druckerprofil (`js/data.js`) und lässt sich für weitere Drucker setzen. Test `tests/zufuehrung.js`.
+
+### Geändert
+- **Objektart „HueForge / Bildplatte“ heißt jetzt „Lithophane / HueForge (Bildplatte)“:** Wer ein Lithophane drucken will, fand unter diesem Stichwort keinen Eintrag. Nur die Beschriftung (Auswahlliste, Datenblatt, englische Übersetzung, Handbuch) ändert sich; Schlüssel `hueforge`, Werte und Erkennung bleiben unverändert.
+
+### Behoben
+- **Defekte Netze: ungültige Dreiecke und nach innen gewundene Teile:** Dreiecke mit NaN/Unendlich (STL) oder einem Eckpunktindex außerhalb der Liste (3MF) werden beim Import verworfen und gemeldet (vorher: Fläche und Maße „NaN“). Ein Teil, dessen Gesamtvolumen negativ ist (Normalen nach innen), bekommt den Umlaufsinn getauscht, mit Hinweis; entschieden wird je Teil, ein Hohlkörper mit Innenschale bleibt unverändert (vorher meldete ein invertierter Würfel 400 mm² Überhang). Bekannte Grenze: bei offenen Netzen mit großer Öffnung ist das Volumenvorzeichen unsicher, flache Flächenstücke werden nicht angefasst.
+- **Überhangwinkel auf 0,001° gerundet:** Eine Fläche mit genau 45° (CAD-Fase) hing durch das Float32-Rauschen der Koordinaten vom Zufall ab (Proben mit 4 Lagen: bis 755 mm² Überhang bei exakt 45°). Die Grenze selbst gilt als druckbar.
+- **Bohrloch-Erkennung: Kugel- und Torus-Hohlräume sind kein Loch mehr:** Das Band um den Äquator eines Kugelhohlraums wurde als drei Löcher (je Achse eins) gemeldet. Löcher mit Auszugsschräge und mit verrundetem Rand bleiben erhalten. Bekannte Grenze: ein sehr flaches Loch (Tiefe unter 30 % des Radius) ohne ebenen Rand wird nicht erkannt.
+- **Stützen: freie Decke wurde bei kleinem Gesamtüberhang als „meist nicht nötig“ eingestuft:** Unter 300 mm² Überhang lief jedes Teil als „wenig Stützen“, auch mit großer, fast waagerechter Decke (Haken liegend: 277 mm² Überhang, davon 148 mm² Decke → Empfehlung „Meist nicht nötig“, Export ohne Stützen). Jetzt zählt eine fast waagerechte Decke (über 80°) ab 50 mm² immer als „Stützen nötig“. Außerdem endet „wenig Stützen“ jetzt bei 100 statt 300 mm² Überhang (oder 3 % der Oberfläche, je nachdem, was größer ist): Der Haken stehend (waagerechter Zylinderarm, 143 mm²) lief sonst als „meist nicht nötig“ durch, Orca meldete aber schwebende Regionen. Der Wert ist ein Erfahrungswert aus diesem Fall. Gilt auch für das Badge in der Teileliste; bei kleinen Teilen mit über 10 % Überhang schlägt die Objekt-Erkennung dadurch jetzt „Freiform“ vor. Bekannte Grenze: sehr kurze Brücken, die ein Drucker noch überbrückt, werden dadurch ebenfalls gemeldet. Regressionstest `tests/stuetzen-stufe.js` mit Sollwerten aus der Konstruktion.
+- **Elefantenfußkompensation im Datenblatt stimmte nicht mit dem Projekt überein:** Das Datenblatt zeigte feste 0,1 mm (ABS/ASA 0,15 mm), der Export schreibt den Wert aber nicht, im Projekt blieb der Wert der Druckervorlage (Kobra S1 0,075 mm, Snapmaker U1 0,15 mm). Das Datenblatt zeigt jetzt den Wert aus Vorlage bzw. Orca-Profil des Druckers, ohne Quelle „Orca-Standard“. An der 3MF ändert sich nichts. Regressionstest mit Sollwert direkt aus der Vorlagen-Datei.
+
 ## [6.6.0] – 2026-10-03
 
 ### Neu

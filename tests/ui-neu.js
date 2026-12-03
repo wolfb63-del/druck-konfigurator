@@ -11,6 +11,7 @@ const app = fs.readFileSync(path.join(ROOT, 'css', 'app.css'), 'utf8');
 const neu = fs.readFileSync(path.join(ROOT, 'css', 'ui-neu.css'), 'utf8');
 const sch = fs.readFileSync(path.join(ROOT, 'css', 'ui-schlicht.css'), 'utf8');
 const dun = fs.readFileSync(path.join(ROOT, 'css', 'ui-dunkel.css'), 'utf8');
+const ret = fs.readFileSync(path.join(ROOT, 'css', 'ui-retro.css'), 'utf8');
 const gem = fs.readFileSync(path.join(ROOT, 'css', 'ui-gemeinsam.css'), 'utf8');
 const vm = require('vm');
 
@@ -31,18 +32,19 @@ const strip = css => css.replace(/\/\*[\s\S]*?\*\//g, '');
 // @keyframes-Stufen (from/to/%) gestalten kein Element und zählen nicht als Regel
 const noKeyframes = css => css.replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
 const selectorsOf = css => [...noKeyframes(strip(css)).matchAll(/([^{}]+)\{[^{}]*\}/g)].flatMap(m => m[1].split(',').map(s => s.trim())).filter(Boolean);
-for (const [file, css, scope] of [['ui-neu.css', neu, 'html[data-ui="neu"]'], ['ui-schlicht.css', sch, 'html[data-stil="schlicht"]'], ['ui-dunkel.css', dun, 'html[data-theme="dark"]']]) {
+for (const [file, css, scope] of [['ui-neu.css', neu, 'html[data-ui="neu"]'], ['ui-schlicht.css', sch, 'html[data-stil="schlicht"]'], ['ui-dunkel.css', dun, 'html[data-theme="dark"]'], ['ui-retro.css', ret, 'html[data-stil="retro"]']]) {
   const sel = selectorsOf(css), loose = sel.filter(x => !x.startsWith(scope));
   check(file + ': alle Regeln nur bei ' + scope, sel.length > 0 && loose.length === 0, loose.join(' | '));
 }
 // ui-gemeinsam.css gilt überall, darf aber nur die neuen Bausteine gestalten – nichts, was es im Original schon gab
 {
-  const NEW = /\.(steps|steps-pulse|lang-btn|zoff-row|purge-row|slot-pick|slot-pick-lbl|fdb-row|fdb-sel|step-n|step-t|field-hint|theme-btn|theme-moon|theme-sun|ui-tip|busy|slot-mode)\b/;
+  const NEW = /\.(steps|steps-pulse|lang-btn|zoff-row|purge-row|slot-pick|slot-pick-lbl|fdb-row|fdb-sel|step-n|step-t|field-hint|theme-btn|theme-moon|theme-sun|ui-tip|busy|slot-mode|suggest-card|suggest-badge|suggest-reason|suggest-effect|suggest-note|suggest-other|suggest-unsure|dock-toggle|cockpit|status-strip|drawer-tabs|drawer-off|plate-why|preview-dock|dock-head|dock-on|suggest-actions)\b/;
   const sel = selectorsOf(gem), loose = sel.filter(x => !NEW.test(x));
   check('ui-gemeinsam.css: nur neue Bausteine', sel.length > 0 && loose.length === 0, loose.join(' | '));
 }
 // Dunkel nur am Bildschirm – der Ausdruck bleibt hell
 check('ui-dunkel.css: alles in @media screen', /^\s*@media screen \{[\s\S]*\}\s*$/.test(strip(dun)));
+check('ui-retro.css: alles in @media screen (Ausdruck bleibt hell)', /^\s*@media screen \{[\s\S]*\}\s*$/.test(strip(ret)));
 
 // (2) Kontraste
 const ink = token(app, 'ink'), sheet = token(app, 'sheet'), okSoft = token(app, 'ok-soft');
@@ -126,13 +128,30 @@ check('Vorher: --rule-strong als Feldrand < 3:1', ratio(token(app, 'rule-strong'
   }
 }
 
+// (2b) Retro 2000: LED-Grün und Textfarben gegen die echten Flächen aus ui-retro.css (Text 4,5:1, Umriss 3:1)
+{
+  const t = n => token(ret, n), rs = t('sheet'), rp = t('paper'), led = t('led'), fld = '#050806';
+  const rc = [
+    ['Retro: Text auf Blatt', t('ink'), rs, 4.5], ['Retro: Text 2 auf Blatt', t('ink-2'), rs, 4.5], ['Retro: Text 3 auf Blatt', t('ink-3'), rs, 4.5],
+    ['Retro: LED-Grün auf Blatt', led, rs, 4.5], ['Retro: LED-Grün auf Papier', led, rp, 4.5], ['Retro: LED-Grün auf Eingabefeld', led, fld, 4.5],
+    ['Retro: dunkle Schrift auf LED-Grün (Knöpfe, gewählte Taste)', t('accent-ink'), led, 4.5],
+    ['Retro: Feldumriss auf Blatt', t('field-border'), rs, 3], ['Retro: Feldumriss auf Eingabefeld', t('field-border'), fld, 3],
+    ['Retro: ok auf ok-soft', t('ok'), t('ok-soft'), 4.5], ['Retro: warn auf warn-soft', t('warn'), t('warn-soft'), 4.5],
+    ['Retro: bad auf bad-soft', t('bad'), t('bad-soft'), 4.5], ['Retro: info auf info-soft', t('info'), t('info-soft'), 4.5],
+    ['Retro: Hinweis-Text auf bad-soft', '#ffc2ba', t('bad-soft'), 4.5]
+  ];
+  for (const [name, fg, bg, min] of rc) { const r = ratio(fg, bg); check(name, r >= min, fg + ' / ' + bg + ' = ' + r.toFixed(2)); }
+}
+
 // (3) Schriftgrößen
 for (const [file, css] of [['ui-neu.css', neu], ['ui-schlicht.css', sch], ['ui-gemeinsam.css', gem]]) {
   const sizes = [...strip(css).matchAll(/font-size:\s*([\d.]+)px/g)].map(m => +m[1]);
   check(file + ': keine Schrift unter 12 px', sizes.length > 0 && sizes.every(x => x >= 12), sizes.join());
 }
 
-// (4) Umschalter: Attribute je Stufe, Standard „neu“, unbekannter gespeicherter Wert → „neu“
+check('ui-retro.css: setzt keine Schrift unter 12 px', [...strip(ret).matchAll(/font-size:\s*([\d.]+)px/g)].every(m => +m[1] >= 12));
+
+// (4) Umschalter: Attribute je Stufe, Standard „original“ (seit 6.7.0, Wunsch des Nutzers), unbekannter gespeicherter Wert → „original“
 function runToggle(stored, opts = {}) {
   const ds = {}, mem = { 'druckKonfigurator.ui': stored };
   if (opts.theme) mem['druckKonfigurator.theme'] = opts.theme;
@@ -146,14 +165,20 @@ function runToggle(stored, opts = {}) {
 }
 {
   const a = runToggle(undefined);
-  check('Umschalter: ohne Speicher → Lesbarkeit', a.ds.ui === 'neu' && a.ds.stil === undefined, JSON.stringify(a.ds));
+  check('Umschalter: ohne Speicher → Original', a.ds.ui === undefined && a.ds.stil === undefined, JSON.stringify(a.ds));
   check('Umschalter: Original → keine Attribute', JSON.stringify(a.set('original')) === JSON.stringify({ saved: 'original' }));
   check('Umschalter: Schlicht → data-ui=neu + data-stil=schlicht', JSON.stringify(a.set('schlicht')) === JSON.stringify({ ui: 'neu', stil: 'schlicht', saved: 'schlicht' }));
   check('Umschalter: zurück auf Lesbarkeit → kein data-stil', JSON.stringify(a.set('neu')) === JSON.stringify({ ui: 'neu', saved: 'neu' }));
+  check('Umschalter: Retro → data-ui=neu + data-stil=retro', JSON.stringify(a.set('retro')) === JSON.stringify({ ui: 'neu', stil: 'retro', saved: 'retro' }));
+  check('Umschalter: Retro → Schlicht wechselt data-stil', a.set('schlicht').stil === 'schlicht');
+  const r0 = runToggle('retro');
+  check('Umschalter: gespeichert „retro“ → Retro beim Laden', r0.ds.ui === 'neu' && r0.ds.stil === 'retro', JSON.stringify(r0.ds));
+  const r1 = runToggle('retro', { theme: 'dark' });
+  check('Hell/Dunkel: Retro dunkel → ui=neu, stil=retro, theme=dark', r1.ds.ui === 'neu' && r1.ds.stil === 'retro' && r1.ds.theme === 'dark', JSON.stringify(r1.ds));
   const b = runToggle('original');
   check('Umschalter: gespeichert „original“ → Original beim Laden', b.ds.ui === undefined && b.ds.stil === undefined, JSON.stringify(b.ds));
   const c = runToggle('kaputt');
-  check('Umschalter: unbekannter Wert → Lesbarkeit', c.ds.ui === 'neu' && c.ds.stil === undefined, JSON.stringify(c.ds));
+  check('Umschalter: unbekannter Wert → Original', c.ds.ui === undefined && c.ds.stil === undefined, JSON.stringify(c.ds));
   // Hell/Dunkel: ohne Wahl wie das System, gespeicherte Wahl gewinnt, unabhängig von der Ansicht
   check('Hell/Dunkel: System hell → hell', runToggle(undefined).ds.theme === undefined);
   check('Hell/Dunkel: System dunkel → dunkel', runToggle(undefined, { sysDark: true }).ds.theme === 'dark');
@@ -169,9 +194,15 @@ function runToggle(stored, opts = {}) {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const hints = html.match(/<small class="field-hint"[^>]*>/g) || [];
   // Seit 2026-10-03 in allen Ansichten (Wunsch des Nutzers): nicht mehr verborgen
-  check('Klartext-Hilfen: 4 Stück, in allen Ansichten sichtbar', hints.length === 4 && hints.every(h => !/hidden/.test(h)), hints.join(' '));
+  check('Klartext-Hilfen: 7 Stück (4 + Schrägnaht, Absatz glätten seit 2026-11-19, Steile Überhänge seit 2026-12-01), in allen Ansichten sichtbar', hints.length === 7 && hints.every(h => !/hidden/.test(h)), hints.join(' '));
   check('Schritt-Leiste in allen Ansichten sichtbar', /<nav class="steps noprint" id="steps" aria-label="Schritte">/.test(html));
   check('Ansicht-Umschalter im eigenen Menü, nicht mehr unter Profile', /id="menuAnsicht"[\s\S]*data-ui-mode="schlicht"/.test(html) && !/id="menuProfile"(?:(?!<\/div>)[\s\S])*data-ui-mode/.test(html));
+  // Ansichten zeigen nur den Namen, keine Beschreibung und keinen Verlauf (Wunsch des Nutzers 2026-10-22)
+  const items = [...html.matchAll(/<button[^>]*data-ui-mode="(\w+)"[^>]*>([\s\S]*?)<\/button>/g)];
+  check('Ansicht-Menü: Original, Verbesserte Lesbarkeit, Schlicht, Retro 2000 – nur Namen',
+    JSON.stringify(items.map(m => [m[1], m[2]])) === JSON.stringify([['original', 'Original'], ['neu', 'Verbesserte Lesbarkeit'], ['schlicht', 'Schlicht'], ['retro', 'Retro 2000']]), JSON.stringify(items.map(m => m[2])));
+  check('Ansicht-Menü: beim ersten Zeichnen ist nur „Original“ angehakt', JSON.stringify([...html.matchAll(/aria-checked="true" data-ui-mode="(\w+)"/g)].map(m => m[1])) === '["original"]');
+  check('ui-retro.css wird nach ui-dunkel.css geladen', html.includes('css/ui-retro.css') && html.indexOf('css/ui-retro.css') > html.indexOf('css/ui-dunkel.css'));
   check('Hell/Dunkel-Knopf vorhanden', /<button[^>]*id="themeBtn"[^>]*aria-pressed=/.test(html));
   // Minimal-DOM: drei Schritt-Knöpfe mit .step-n/.step-t
   const mk = i => { const cls = new Set(), n = { textContent: '' }, t = { textContent: '' }, at = {};

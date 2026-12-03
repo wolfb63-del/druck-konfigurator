@@ -9,7 +9,7 @@ const fflate = require('../vendor/fflate.min.js');
 const ROOT = path.join(__dirname, '..');
 const TEMPLATE_DIR = path.join(ROOT, 'templates');
 const OUT = path.join(ROOT, 'js', 'orca-templates.js');
-const ORCA_PROFILES = process.env.ORCA_PROFILES || 'C:/Program Files/OrcaSlicer/resources/profiles';
+const ORCA_PROFILES = require('./plattform').orcaProfiles();
 
 // System-Filamentpresets je Drucker/Düse aus der Orca-Installation: Filamenttyp → Presetname.
 // Damit bekommt jeder Slot im Export das Preset, das zum echten Filament passt.

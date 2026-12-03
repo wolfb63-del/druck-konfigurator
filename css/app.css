@@ -139,9 +139,9 @@ main { flex: 1; min-height: 0; position: relative; }
 
 /* ================= Datenblatt ================= */
 /* Drei Spalten: Auswahl | Modell (Teile, Lage, Bohrlöcher) | Datenblatt. Mittlere Breite: Modell unter der Auswahl. */
-.sheet { max-width: 1480px; margin: 0 auto; display: grid; grid-template-columns: 280px 300px minmax(0, 1fr); grid-template-areas: "inputs model result"; gap: 22px; align-items: start; }
+.sheet { max-width: 1480px; margin: 0 auto; display: grid; grid-template-columns: 280px 340px minmax(0, 1fr); grid-template-areas: "inputs model result"; gap: 22px; align-items: start; }
 .inputs { grid-area: inputs; }
-.model-col { grid-area: model; position: sticky; top: 0; display: grid; gap: 14px; max-height: calc(100dvh - var(--topbar-h) - var(--tabs-h) - 60px); overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; scrollbar-width: thin; scrollbar-color: var(--rule-strong) transparent; }
+.model-col { grid-area: model; position: sticky; top: 0; display: grid; gap: 14px; max-height: calc(100dvh - var(--topbar-h) - var(--tabs-h) - 60px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding-right: 6px; scrollbar-width: thin; scrollbar-color: var(--rule-strong) transparent; }
 .result { grid-area: result; }
 @media (max-width: 1240px) {
   .sheet { grid-template-columns: 320px minmax(0, 1fr); grid-template-areas: "inputs result" "model result"; }
@@ -210,6 +210,29 @@ body.dragging .model-card { border-color: var(--accent); background: var(--accen
 .stab-advice li { margin: 3px 0; }
 .stab .stab-note { font-size: 12px; }
 .orient-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+/* Druckbarkeits-Ampel: Farben nur über die Tokens (--ok/--warn/--bad mit -soft), gleiche Paare wie .pstab */
+.ampel-box { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--rule); }
+.ampel-box #ampelPart { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+.ampel-kopf { display: flex; align-items: baseline; gap: 10px; margin-top: 6px; padding: 6px 10px; border-radius: var(--r-s); border: 1px solid; }
+.ampel-kopf[data-level="gruen"] { color: var(--ok); background: var(--ok-soft); border-color: var(--ok-rule); }
+.ampel-kopf[data-level="gelb"] { color: var(--warn); background: var(--warn-soft); border-color: var(--warn-rule); }
+.ampel-kopf[data-level="rot"] { color: var(--bad); background: var(--bad-soft); border-color: var(--bad-rule); }
+.ampel-note { font-family: var(--f-display); font-size: 22px; font-weight: 700; }
+.ampel-wort { font-size: 13px; font-weight: 600; }
+.ampel-gruende { margin: 6px 0 0; padding: 0; list-style: none; font-size: 13px; }
+.ampel-gruende li { margin: 3px 0; padding-left: 14px; position: relative; }
+.ampel-gruende li::before { content: ""; position: absolute; left: 0; top: .5em; width: 8px; height: 8px; border-radius: 2px; background: var(--ok); }
+.ampel-gruende li[data-level="gelb"]::before { background: var(--warn); }
+.ampel-gruende li[data-level="rot"]::before { background: var(--bad); }
+.ampel-box .ampel-hinweis { margin: 6px 0 0; font-size: 12px; }
+/* Lage-Karten: die besten drei Seiten aufs Bett */
+.orient-cards-box { margin-top: 8px; }
+.orient-cards { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; }
+.orient-card { width: 100%; height: 100%; text-align: left; font: inherit; font-size: 12px; line-height: 1.35; padding: 6px 8px; border-radius: var(--r-s); border: 1px solid var(--rule-strong); background: var(--sheet); color: var(--ink); cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.orient-card:hover { border-color: var(--accent); }
+.orient-card[aria-current="true"] { border-color: var(--ok); background: var(--ok-soft); }
+.orient-card .oc-title { font-weight: 700; display: flex; justify-content: space-between; gap: 6px; }
+.orient-card .oc-now { font-weight: 600; color: var(--ok); }
 .orient-tools button, .btn-accent { font: inherit; font-size: 12.5px; padding: 4px 9px; border-radius: var(--r-s); border: 1px solid var(--rule-strong); background: var(--sheet); color: var(--ink); cursor: pointer; }
 .orient-tools button:hover:not(:disabled) { border-color: var(--accent); }
 .orient-tools button:disabled { opacity: .45; cursor: default; }
@@ -447,6 +470,7 @@ table.changes td small { display: block; color: var(--ink-3); font-family: var(-
 .part-scope b { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .part-scope label { font-size: 13px; color: var(--ink-2); }
 .part-scope select { padding: 5px 8px; font-size: 13px; }
+.part-scope .part-sync { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; cursor: pointer; }
 .plan-title { font-size: 14px; margin: 14px 0 6px; }
 .plan-notes { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--warn); }
 .plan-notes:empty { display: none; }

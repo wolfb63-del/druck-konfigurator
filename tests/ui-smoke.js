@@ -28,7 +28,9 @@ async function runSmoke(opts={}){
     tris.forEach((t,i)=>t.flat().forEach((c,j)=>dv.setFloat32(84+i*50+12+j*4,c,true)));
     return new File([buf],name);
   }
-  async function dropFile(...files){const dt=new DataTransfer();files.forEach(f=>dt.items.add(f));document.dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));await wait(150)}
+  async function dropFile(...files){const dt=new DataTransfer();files.forEach(f=>dt.items.add(f));document.dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));await wait(150);
+    // warten, bis das Laden fertig ist (feste 150 ms reichten bei ausgelasteter Maschine nicht: die nächste Datei kam dazwischen)
+    for(let i=0;i<100&&/^Lese /.test($('fileinfo').textContent);i++)await wait(50)}
 
   // Ohne Live-Abfrage beginnen: die Prüfungen bis Abschnitt 13 erwarten die Slots der Vorlage
   const savedHosts=store.settings.printerHosts;store.settings.printerHosts={};slotState={printer:null,live:null,note:''};
@@ -98,7 +100,9 @@ async function runSmoke(opts={}){
   ok([...$('partList').querySelectorAll('.pstab')].length===items.length&&!$('partList').querySelector('.pstab.wait,.pstab.err'),'Teileliste: Stabilitäts-Kennzahl für jedes Teil');
   ok(!$('stabBox').classList.contains('hidden')&&$('stabPart').textContent===geom.name&&/stabil|schwach|kritisch/.test($('stabText').textContent),'Modell-Karte: Stabilität des gewählten Teils');
   const lastBefore=JSON.parse(JSON.stringify(store.last));
-  menuClick('export3mf');await wait(50);
+  /* Slot-Zuordnung „Slots je Teil beibehalten“ wählen: der Dialog schlägt bei nur einem eigenen Slot „Alle Teile in den gewählten Slot“ vor, die Prüfungen unten gelten für die Zuordnung je Teil */
+  const keepSlots=async()=>{const r=document.querySelector('input[name="slotMode"][value="keep"]');if(r&&!$('slotMode').classList.contains('hidden')){r.click();await wait(50)}};
+  menuClick('export3mf');await wait(50);await keepSlots();
   ok(!$('partPlan').classList.contains('hidden')&&$('partPlanTable').querySelectorAll('tbody tr').length===4,'Export-Dialog: Tabelle mit 4 Teilen');
   ok(/PETG/.test($('partPlanTable').textContent)&&$('slotLegend').textContent.includes('Standard'),'Tabelle zeigt PETG-Teil, Standard-Slot beschriftet');
   $('export3mfSave').click();await wait(100);
@@ -123,8 +127,8 @@ async function runSmoke(opts={}){
     await dropFile(new File([zipBytes2],'makerworld.3mf'));await wait(300);
     ok(project&&project.threemf&&project.parts.length===2&&project.parts[0].slot===1,'Makerworld-3MF geladen: 2 Teile, Slot des Designers übernommen');
     ok($('orientInfo').textContent.includes('bleibt erhalten')&&document.querySelector('.orient-tools [data-orient="x"]').disabled,'3MF: Lage bleibt, Drehen gesperrt');
-    menuClick('export3mf');await wait(50);
-    ok($('exportSub').textContent.includes('Bambu Lab X1 Carbon')&&document.querySelector('#exportDlg fieldset.slots').classList.contains('hidden'),'Dialog: Bambu-Einstellungen werden ersetzt, kein Standard-Slot nötig');
+    menuClick('export3mf');await wait(50);await keepSlots();
+    ok($('exportSub').textContent.includes('Bambu Lab X1 Carbon')&&$('slotList').classList.contains('hidden')&&$('slotHint').classList.contains('hidden'),'Dialog: Bambu-Einstellungen werden ersetzt, kein Standard-Slot nötig');
     $('export3mfSave').click();await wait(150);
     const fz=downloads.filter(d=>d.name.endsWith('.3mf')).pop(),z=fflate.unzipSync(await blobBytes(fz));
     const ps=JSON.parse(fflate.strFromU8(z['Metadata/project_settings.config'])),msx=fflate.strFromU8(z['Metadata/model_settings.config']),root=fflate.strFromU8(z['3D/3dmodel.model']);

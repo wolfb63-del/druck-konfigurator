@@ -62,9 +62,9 @@ const Stability = (() => {
   // Färbt die 3D-Ansicht im gewählten Modus. Große Teile brauchen einige Sekunden → erst Hinweis zeigen.
   function paint(g) {
     render();
-    if (mode !== 'stability' || !g) { Viewer.colorize(+$('thresh').value); return; }
+    if (mode !== 'stability' || !g) { Viewer.colorize(+$('thresh').value); Viewer.setWeakRings([]); return; }
     const r = cached(g);
-    if (r) { Viewer.colorizeClasses(r.cls); $('stabInfo').textContent = summary(r); $('stabInfo').classList.remove('busy'); return; }
+    if (r) { Viewer.colorizeClasses(r.cls); Viewer.setWeakRings(r.schwachstellen); $('stabInfo').textContent = summary(r); $('stabInfo').classList.remove('busy'); return; }
     $('stabInfo').textContent = slow(g) ? 'Stabilität wird berechnet – sehr detailreiches Modell, das kann länger dauern …' : 'Stabilität wird berechnet …';
     $('stabInfo').classList.add('busy');   // Fortschrittsbalken (css/ui-neu.css)
     const ticket = ++pending;
@@ -74,10 +74,12 @@ const Stability = (() => {
       try {
         const res = resultFor(g);
         Viewer.colorizeClasses(res.cls);
+        Viewer.setWeakRings(res.schwachstellen);
         $('stabInfo').textContent = summary(res);
       } catch (e) {
         $('stabInfo').textContent = F_TF('Stabilität konnte nicht berechnet werden: {msg}', { msg: e.message });
         Viewer.colorize(+$('thresh').value);
+        Viewer.setWeakRings([]);
       }
     }, 30);
   }
@@ -121,6 +123,13 @@ const Stability = (() => {
   }
 
   /* Modell-Karte (auch bei nur einem Teil): Kurzbewertung und Vorschläge für das gewählte Teil */
+  // Liste der Schwachstellen in Z (Ringe dazu in der 3D-Ansicht „Stabilität“); leer = Bereich ausgeblendet
+  function renderSpots(r) {
+    const spots = (r && r.schwachstellen) || [];
+    $('stabSpotsBox').classList.toggle('hidden', !spots.length);
+    $('stabSpots').innerHTML = spots.map(s => '<li>' + esc(F_TF('Schlank {h} (Höhe/Radius {s}, {n} mm Material darüber)', { h: F_HEIGHT(s.z), s: F_NUM(s.slender, 0), n: F_NUM(s.above, 0) })) + '</li>').join('');
+  }
+
   function renderCard() {
     const box = $('stabBox'), g = geom;
     box.classList.toggle('hidden', !g);
@@ -129,7 +138,7 @@ const Stability = (() => {
     const r = cached(g), e = cache.get(g);
     if (!r && slow(g)) {
       $('stabText').innerHTML = F_TF('Sehr detailreiches Modell – die Stabilität wird nicht automatisch berechnet, damit die Seite nicht hängt.') + ' <button class="linkbtn" type="button" id="stabRun">' + F_TF('Jetzt berechnen') + '</button> ' + F_TF('(kann einige Sekunden dauern)');
-      $('stabAdvice').innerHTML = ''; $('stabNote').classList.add('hidden');
+      $('stabAdvice').innerHTML = ''; $('stabNote').classList.add('hidden'); renderSpots(null);
       $('stabRun').onclick = () => {
         $('stabText').textContent = 'Stabilität wird berechnet …'; $('stabText').classList.add('busy');
         setTimeout(() => {
@@ -142,7 +151,7 @@ const Stability = (() => {
     }
     if (!r) {
       $('stabText').textContent = e && e.lw === lineWidth() && e.error ? F_TF('Stabilität konnte nicht berechnet werden: {msg}', { msg: e.error }) : F_TF('Stabilität wird berechnet …');
-      $('stabAdvice').innerHTML = ''; $('stabNote').classList.add('hidden');
+      $('stabAdvice').innerHTML = ''; $('stabNote').classList.add('hidden'); renderSpots(null);
       if (!(e && e.lw === lineWidth() && e.error)) schedule(g);
       return;
     }
@@ -151,6 +160,7 @@ const Stability = (() => {
     $('stabAdvice').innerHTML = adv.map(a => '<li>' + esc(F_ADV(a.text)) + '</li>').join('');
     $('stabNote').textContent = F_ADV(FRAG_DISCLAIMER);
     $('stabNote').classList.toggle('hidden', !adv.length);
+    renderSpots(r);
   }
 
   // Eine Zeile für die Hinweise im Datenblatt (nur bei schwachen/kritischen Teilen, nur aus dem Zwischenspeicher)

@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="css/ui-neu.css">
 <link rel="stylesheet" href="css/ui-schlicht.css">
 <link rel="stylesheet" href="css/ui-dunkel.css">
+<link rel="stylesheet" href="css/ui-retro.css">
 <script src="js/ui-neu.js"></script>
 <script src="js/i18n-en.js"></script>
 <script src="js/i18n-en-ui.js"></script>
@@ -33,13 +34,17 @@
         <select id="nozM" aria-label="Düsenmaterial"></select>
       </span>
     </div>
+    <div class="nozzle plate"><span>Druckplatte <span class="help" title="Welche Platte liegt auf dem Bett? Sie bestimmt den Plattentyp im Export. Ohne Auswahl bleibt der Typ aus deiner Vorlage.">?</span></span>
+      <select id="plate" aria-label="Druckplatte" aria-describedby="plateWhy"><option value="">wie Vorlage</option><option value="cool">Glatt (Cool Plate)</option><option value="textured">Texturiert (PEI)</option><option value="hot">High Temp Plate</option><option value="eng">Engineering Plate</option></select>
+      <small id="plateWhy" class="plate-why" role="status"></small>
+    </div>
   </div>
 
   <nav class="menus" aria-label="Menü">
     <div class="menu">
       <button type="button" class="menu-btn" aria-haspopup="true" aria-expanded="false" aria-controls="menuDatei">Datei</button>
       <div class="menu-list" role="menu" id="menuDatei">
-        <button type="button" role="menuitem" data-action="open">Modell öffnen … <small>STL, 3MF, ZIP</small></button>
+        <button type="button" role="menuitem" data-action="open">Modell öffnen … <small>STL, 3MF, STEP, ZIP</small></button>
         <button type="button" role="menuitem" id="clear">Modell entfernen</button>
       </div>
     </div>
@@ -72,9 +77,10 @@
     <div class="menu">
       <button type="button" class="menu-btn" aria-haspopup="true" aria-expanded="false" aria-controls="menuAnsicht">Ansicht</button>
       <div class="menu-list" role="menu" id="menuAnsicht">
-        <button type="button" role="menuitemradio" aria-checked="false" data-ui-mode="original">Original <small>wie bisher</small></button>
-        <button type="button" role="menuitemradio" aria-checked="true" data-ui-mode="neu">Verbesserte Lesbarkeit <small>Original mit besseren Kontrasten (Standard)</small></button>
-        <button type="button" role="menuitemradio" aria-checked="false" data-ui-mode="schlicht">Schlicht <small>reduziert, nach Apple-Prinzipien</small></button>
+        <button type="button" role="menuitemradio" aria-checked="true" data-ui-mode="original">Original</button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-ui-mode="neu">Verbesserte Lesbarkeit</button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-ui-mode="schlicht">Schlicht</button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-ui-mode="retro">Retro 2000</button>
       </div>
     </div>
     <button type="button" class="menu-btn lang-btn" id="langBtn" lang="en">EN</button>
@@ -87,6 +93,8 @@
 <div class="tabs noprint" role="tablist" aria-label="Ansicht">
   <button type="button" role="tab" id="tabSettings" aria-controls="viewSettings" aria-selected="true">Einstellungen</button>
   <button type="button" role="tab" id="tab3d" aria-controls="view3d" aria-selected="false">3D-Ansicht <span id="modelBadge" class="tab-badge hidden">Modell</span></button>
+  <button type="button" id="cockpitToggle" class="dock-toggle cockpit-toggle" aria-pressed="false" title="Alles auf einer Seite: Auswahl links, Vorschau und Modell in der Mitte, Ergebnis rechts – ohne Seitenscrollen (nur auf großen Fenstern)">Cockpit</button>
+  <button type="button" id="dockToggle" class="dock-toggle" aria-pressed="false" title="3D-Vorschau in die dritte Spalte über die Werte legen (nur auf breiten Fenstern)">Vorschau neben den Werten</button>
 </div>
 
 <nav class="steps noprint" id="steps" aria-label="Schritte"><ol>
@@ -105,6 +113,7 @@
         <span class="eyebrow">Einstellungen für Teil</span>
         <b id="partScopeName"></b>
         <label for="partSlot">Slot</label><select id="partSlot"></select>
+        <label class="part-sync" for="partSync" title="Filament, Objekt, Priorität, Belastung und Support gelten für alle Teile. Beim Einschalten werden die Werte dieses Teils für alle übernommen; der Slot bleibt je Teil."><input type="checkbox" id="partSync"> Alle Teile gleich</label>
       </div>
       <div class="field"><label for="material">Filament<span id="matBadge"></span></label><select id="material"></select>
         <div class="field-links noprint"><button class="linkbtn" type="button" data-click="editMat">✎ Werte anpassen</button><button class="linkbtn" type="button" data-click="newMat">＋ Neues Filament</button><button class="linkbtn" type="button" id="fdbPickBtn">▾ Nach Hersteller wählen</button></div>
@@ -118,17 +127,20 @@
         <option value="decor">Dekoration / Figur</option>
         <option value="overhang">Viele Überhänge / Freiform</option>
         <option value="multicolor">Mehrfarbig / Gravur</option>
-        <option value="hueforge">HueForge / Bildplatte (Farbschichten)</option>
+        <option value="hueforge">Lithophane / HueForge (Bildplatte, Farbschichten)</option>
         <option value="tire">Reifen / Rad (TPU)</option>
         <option value="dumpling">Quetschbares Spielzeug (TPU)</option>
         <option value="case">Handyhülle / flexible Hülle (TPU)</option></select>
-        <small id="objectHint" class="field-hint hidden" role="status"></small></div>
+        <div id="objectHint" class="suggest-card hidden" role="status"></div></div>
       <div class="field-pair">
         <div class="field"><label for="goal">Priorität</label><select id="goal"><option value="balanced">Ausgewogen</option><option value="quality">Hohe Qualität</option><option value="fast">Schneller Druck</option><option value="strong">Maximale Stabilität</option></select><small class="field-hint">Unsicher? „Ausgewogen“ passt fast immer.</small></div>
         <div class="field"><label for="load">Belastung</label><select id="load"><option value="medium">Mittel</option><option value="low">Gering</option><option value="high">Hoch</option></select><small class="field-hint">Deko: Gering · Halter, Clip: Mittel · tragend: Hoch</small></div>
       </div>
       <div class="field"><label for="support">Support</label><select id="support"><option value="auto">Automatisch entscheiden</option><option value="avoid">Möglichst vermeiden</option><option value="allow">Support erlaubt</option></select><small class="field-hint">„Automatisch“ prüft die Überhänge deines Modells.</small></div>
       <div class="field"><label for="supportLevel">Stützreduzierung <span class="help" title="Wirkt nur, wenn Stützen nötig sind. Weniger Stützen sparen Material, erhöhen aber das Risiko für Durchhängen.">?</span></label><select id="supportLevel"><option value="safe">Stark und sicher</option><option value="balanced" selected>Ausgewogen</option><option value="reduced">Stark reduziert</option><option value="minimal">Minimal – gerade noch haltend</option></select><small class="field-hint">Nur wichtig, wenn Stützen nötig sind. Unsicher? „Ausgewogen“.</small></div>
+      <div class="field"><label for="scarfMode">Schrägnaht</label><select id="scarfMode"><option value="on">Ein</option><option value="off">Aus</option></select><small class="field-hint">Z-Naht als Rampe statt senkrechter Linie. Bei TPU automatisch aus.</small></div>
+      <div class="field"><label for="overhangMode">Steile Überhänge</label><select id="overhangMode"><option value="on">Automatisch</option><option value="off">Aus</option></select><small class="field-hint">Über 60°: Überhang umkehren, bei 0,4er Düse zusätzlich 0,12 mm Schicht (nicht bei „Schneller Druck“). Bei TPU automatisch aus.</small></div>
+      <div class="field"><label for="stepMode">Absatz glätten</label><select id="stepMode"><option value="on">Ein</option><option value="off">Aus</option></select><small class="field-hint">Mildert den Absatz, wo Füllung in nur Wände übergeht. Wirkt nur bei Füllung unter 100 %.</small></div>
 
       <div id="storeWarn" class="note bad hidden"></div>
     </aside>
@@ -139,11 +151,18 @@
         <div id="fileinfo">Noch keine Datei geladen.</div>
         <ol id="partList" class="part-list hidden" aria-label="Teile im Projekt"></ol>
         <p id="importNotes" class="muted hidden"></p>
+        <section id="ampelBox" class="ampel-box hidden" aria-labelledby="ampelTitle">
+          <div class="orient-head"><span class="eyebrow" id="ampelTitle">Druckbarkeit</span><span id="ampelPart" class="muted"></span></div>
+          <div class="ampel-kopf"><span id="ampelNote" class="ampel-note"></span><span id="ampelWort" class="ampel-wort"></span></div>
+          <ul id="ampelGruende" class="ampel-gruende"></ul>
+          <p id="ampelHinweis" class="muted ampel-hinweis hidden"></p>
+        </section>
         <section id="orientBox" class="orient hidden" aria-labelledby="orientTitle">
           <div class="orient-head"><span class="eyebrow" id="orientTitle">Lage auf dem Bett</span><span id="orientPart" class="muted"></span></div>
           <p id="orientInfo" aria-live="polite"></p>
           <div id="orientSuggest" class="orient-suggest hidden"><span id="orientSuggestText"></span><button type="button" class="btn-accent" data-orient="apply">Übernehmen</button></div>
           <p id="orientStab" class="note warn orient-stab hidden" role="note"></p>
+          <div id="orientCardsBox" class="orient-cards-box hidden"><span class="eyebrow" id="orientCardsTitle">Beste Seiten aufs Bett</span><ol id="orientCards" class="orient-cards" aria-labelledby="orientCardsTitle"></ol></div>
           <div class="orient-tools" role="group" aria-label="Teil drehen">
             <button type="button" data-orient="pick" title="In der 3D-Ansicht die Fläche anklicken, die aufs Bett soll">Fläche aufs Bett …</button>
             <button type="button" data-orient="x" title="90° um die X-Achse drehen">↻ X</button><button type="button" data-orient="y" title="90° um die Y-Achse drehen">↻ Y</button><button type="button" data-orient="z" title="90° um die Z-Achse drehen (ändert nur die Lage auf dem Bett)">↻ Z</button>
@@ -156,20 +175,27 @@
           <p id="holeInfo"></p>
           <ul id="holeList" class="hole-list"></ul>
           <button type="button" id="holeAll" class="linkbtn hidden">Alle an/aus</button>
+          <button type="button" id="holeAllParts" class="linkbtn hidden">Alle Löcher aller Teile an/aus</button>
+          <small id="holeTotal" role="status"></small>
         </section>
         <section id="stabBox" class="stab hidden" aria-labelledby="stabTitle">
           <div class="orient-head"><span class="eyebrow" id="stabTitle">Stabilität (Hinweis)</span><span id="stabPart" class="muted"></span></div>
           <p id="stabText" aria-live="polite"></p>
           <ul id="stabAdvice" class="stab-advice"></ul>
+          <div id="stabSpotsBox" class="hidden"><span class="eyebrow" id="stabSpotsTitle">Schwachstellen in Z</span><ul id="stabSpots" class="stab-advice" aria-labelledby="stabSpotsTitle"></ul></div>
           <p id="stabNote" class="muted stab-note hidden"></p>
         </section>
         <p class="oh-info muted"></p>
-        <p class="muted drop-hint">STL, 3MF oder Makerworld-ZIP einfach ins Fenster ziehen – auch mehrere Dateien.</p>
+        <p class="muted drop-hint">STL, 3MF, STEP oder Makerworld-ZIP einfach ins Fenster ziehen – auch mehrere Dateien.</p>
       </div>
       <div id="miniView" class="mini-view noprint hidden" role="img" aria-label="3D-Vorschau: Lage des gewählten Teils auf dem Bett"><span class="mini-label">Lage auf dem Bett · ziehen zum Drehen</span></div>
     </aside>
 
     <article class="result" aria-labelledby="title">
+      <div id="previewDock" class="preview-dock noprint hidden" aria-label="Vorschau">
+        <div class="dock-head"><span class="eyebrow">Vorschau</span><span class="muted">3D-Ansicht, Einfärbung und Werkzeuge wie im Reiter „3D-Ansicht“</span></div>
+        <div id="dockBody"></div>
+      </div>
       <header class="result-head">
         <span class="eyebrow" id="resultPrinter">Startprofil</span>
         <h2 id="title">Empfohlenes Startprofil</h2>
@@ -188,9 +214,11 @@
         </div>
       </section>
 
+      <button type="button" id="statusStrip" class="status-strip noprint"></button><span id="statusLive" class="visually-hidden" role="status"></span>
       <div id="settings" class="spec"></div>
       <div id="supportGuide" class="supportbox"></div>
 
+      <div id="drawerTabs" class="drawer-tabs noprint" role="tablist" aria-label="Details"></div>
       <details class="fold" open>
         <summary><span id="orderedTitle">Einstellungen in Slicer-Reihenfolge</span></summary>
         <p class="muted" id="orderedIntro"></p><div id="orderedSettings"></div>
@@ -201,7 +229,7 @@
       </details>
       <details class="fold" id="hintsFold" open>
         <summary>Hinweise</summary>
-        <div id="warning" class="note"></div><div id="checks" class="note ok"></div>
+        <div id="warning" class="note" role="status" aria-live="polite"></div><div id="checks" class="note ok"></div>
       </details>
       <details class="fold">
         <summary>OrcaSlicer-Import (JSON)</summary>
@@ -215,7 +243,7 @@
 
 <section id="view3d" role="tabpanel" aria-labelledby="tab3d" class="view" hidden>
   <div id="stage">
-    <div id="viewerEmpty" data-action="open">Noch kein Modell geladen.<br><small>STL, 3MF oder ZIP hier ablegen oder klicken zum Auswählen</small></div>
+    <div id="viewerEmpty" data-action="open">Noch kein Modell geladen.<br><small>STL, 3MF, STEP oder ZIP hier ablegen oder klicken zum Auswählen</small></div>
     <div id="info" class="hud"></div>
     <div id="partSwitch3d" class="hud hidden" role="group" aria-label="Teil wählen">
       <button type="button" data-part-step="-1" title="Vorheriges Teil" aria-label="Vorheriges Teil">◀</button>
@@ -254,7 +282,7 @@
 </section>
 </main>
 
-<input id="file" type="file" accept=".stl,.3mf,.zip" multiple class="hidden">
+<input id="file" type="file" accept=".stl,.3mf,.step,.stp,.zip" multiple class="hidden">
 <input type="file" id="importFile" accept=".json,application/json" class="hidden">
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div id="tip" class="tip" role="tooltip" hidden></div>
@@ -384,13 +412,17 @@
 <script src="js/colour-changes.js"></script>
 <script src="js/object-detect.js"></script>
 <script src="js/import.js"></script>
+<script src="js/step.js"></script>
 <script src="js/orient.js"></script>
 <script src="js/holes.js"></script>
 <script src="js/fragility.js"></script>
+<script src="js/ampel.js"></script>
 <script src="js/store.js"></script>
 <script src="js/engine.js"></script>
 <script src="vendor/fflate.min.js"></script>
 <script src="js/orca-templates.js"></script>
+<script src="js/orca-plates.js"></script>
+<script src="js/plate-fit.js"></script>
 <script src="js/export3mf.js"></script>
 <script src="js/purge.js"></script>
 <script src="js/orca-printers/index.js"></script>
@@ -401,10 +433,12 @@
 <script src="js/miniview.js"></script>
 <script src="js/panel.js"></script>
 <script src="js/app.js"></script>
+<script src="js/dock.js"></script>
+<script src="js/cockpit-panels.js"></script>
 <script src="js/fragility-ui.js"></script>
 <script src="js/filament-pick.js"></script>
-<script src="js/filament-ui.js"></script>
 <script src="js/export-ui.js"></script>
+<script src="js/filament-ui.js"></script>
 <script src="js/orient-ui.js"></script>
 <script src="js/part-settings.js"></script>
 <script src="js/holes-ui.js"></script>

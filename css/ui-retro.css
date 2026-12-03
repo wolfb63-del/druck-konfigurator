@@ -1,0 +1,104 @@
+/* Ansicht „Retro 2000“: Gerätedesign der Jahrtausendwende – schwarzes Rack-Gehäuse, Tahoma-Fließtext und grüne
+   LED-Beschriftung mit Leuchten. Gilt nur bei html[data-stil="retro"]; js/ui-neu.js setzt dabei immer auch
+   data-ui="neu", die Lesbarkeits-Regeln aus ui-neu.css gelten also mit. Die Ansicht ist immer dunkel (auch bei
+   hellem Hell/Dunkel-Schalter) und nur am Bildschirm – Ausdruck/PDF bleibt hell. Die Akzentfarbe ist LED-Grün
+   für alle Drucker. Kontraste nachgerechnet in tests/ui-neu.js. */
+@media screen {
+  html[data-stil="retro"] {
+    color-scheme: dark;
+    --paper: #070a08;
+    --paper-2: #0e1510;
+    --sheet: #101612;
+    --ink: #d4f7dc;
+    --ink-2: #a6e3b4;
+    --ink-3: #82c995;
+    --rule: #1d3626;
+    --rule-strong: #2f5a3f;
+    --field-border: #4f9468;
+    --led: #3dff6e;
+    --accent-ink: #04120a;
+    --ok: #3dff6e;    --ok-soft: #0f2a18;   --ok-rule: #2c6a43;
+    --warn: #ffb21f;  --warn-soft: #2b2108; --warn-rule: #7a5a14;
+    --bad: #ff6a58;   --bad-soft: #301310;  --bad-rule: #8a342b;
+    --info: #7cc4ff;  --info-soft: #0f2132; --info-rule: #2f5f8a;
+    --f-display: "Lucida Console", Consolas, "Courier New", monospace;
+    --f-body: Tahoma, Verdana, "Segoe UI", sans-serif;
+    --r-s: 2px;
+    --r-m: 4px;
+  }
+  /* Akzent hängt in app.css (und ui-dunkel.css) am body je Drucker – hier für alle Drucker LED-Grün */
+  html[data-stil="retro"] body,
+  html[data-stil="retro"] body[data-printer] { --accent: #3dff6e; --accent-soft: #0f2a18; }
+  html[data-stil="retro"] body {
+    background-color: var(--paper);
+    background-image: repeating-linear-gradient(0deg, rgba(61, 255, 110, .035) 0 1px, transparent 1px 3px);
+  }
+
+  /* LED-Beschriftung: grün, Gerätschrift, Versalien, Leuchten */
+  html[data-stil="retro"] .eyebrow,
+  html[data-stil="retro"] .field label,
+  html[data-stil="retro"] .order-title,
+  html[data-stil="retro"] .ed-group h4,
+  html[data-stil="retro"] h1,
+  html[data-stil="retro"] h2,
+  html[data-stil="retro"] h3,
+  html[data-stil="retro"] .brand,
+  html[data-stil="retro"] .mini-label,
+  html[data-stil="retro"] .dock-head .eyebrow { color: var(--led); font-family: var(--f-display); text-transform: uppercase; letter-spacing: .08em; text-shadow: 0 0 6px rgba(61, 255, 110, .55); }
+
+  /* Kopfzeile: gebürstetes Gehäuse mit leuchtender Unterkante */
+  html[data-stil="retro"] .topbar { background: linear-gradient(180deg, #1b231e 0%, #0b100d 100%); border-bottom: 2px solid var(--led); box-shadow: 0 2px 12px rgba(61, 255, 110, .25); color: var(--ink); }
+  html[data-stil="retro"] .topbar :focus-visible { outline-color: var(--led); }
+  html[data-stil="retro"] .brand-mark { border-color: var(--led); box-shadow: 0 0 8px rgba(61, 255, 110, .6); }
+  html[data-stil="retro"] .printer-switch { background: #050806; border: 1px solid var(--rule-strong); border-radius: var(--r-s); }
+  html[data-stil="retro"] .printer-switch button { color: var(--ink-2); font-family: var(--f-display); border-radius: var(--r-s); font-size: 15px; letter-spacing: 0; padding-inline: 12px; }
+  html[data-stil="retro"] .printer-switch button small { color: var(--ink-3); }
+  html[data-stil="retro"] .printer-switch button:hover { color: var(--led); }
+  html[data-stil="retro"] .printer-switch button[aria-checked="true"] { background: var(--led); color: var(--accent-ink); box-shadow: 0 0 10px rgba(61, 255, 110, .6); }
+  html[data-stil="retro"] .printer-switch button[aria-checked="true"] small { color: var(--accent-ink); }
+  html[data-stil="retro"] .nozzle { color: var(--ink-2); }
+  html[data-stil="retro"] .nozzle select,
+  html[data-stil="retro"] .nozzle .help { background: #050806; color: var(--led); border-color: var(--field-border); }
+  html[data-stil="retro"] .menu-btn { color: var(--led); font-family: var(--f-display); font-size: 14px; letter-spacing: 0; text-shadow: 0 0 5px rgba(61, 255, 110, .45); }
+  html[data-stil="retro"] .brand { letter-spacing: .02em; text-transform: none; }
+  html[data-stil="retro"] .menu-btn:hover,
+  html[data-stil="retro"] .menu-btn[aria-expanded="true"] { background: rgba(61, 255, 110, .14); color: var(--led); }
+  html[data-stil="retro"] .menu-list { background: #0a0f0c; border: 1px solid var(--led); border-radius: var(--r-s); box-shadow: 0 0 14px rgba(61, 255, 110, .3); }
+  html[data-stil="retro"] .menu-list button { color: var(--ink); }
+  html[data-stil="retro"] .menu-list button:hover { background: rgba(61, 255, 110, .16); color: var(--led); }
+
+  /* Reiter und Schubladen: LED-Anzeige an der Unterkante */
+  html[data-stil="retro"] .tabs,
+  html[data-stil="retro"] .drawer-tabs { border-bottom-color: var(--rule-strong); }
+  html[data-stil="retro"] .tabs button,
+  html[data-stil="retro"] .drawer-tabs button { font-family: var(--f-display); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); }
+  html[data-stil="retro"] .tabs button[aria-selected="true"],
+  html[data-stil="retro"] .drawer-tabs button[aria-selected="true"] { color: var(--led); text-shadow: 0 0 6px rgba(61, 255, 110, .55); box-shadow: inset 0 -3px 0 var(--led); border-color: var(--rule-strong); }
+
+  /* Blätter, Felder, Statusstreifen */
+  html[data-stil="retro"] .field select,
+  html[data-stil="retro"] .field input,
+  html[data-stil="retro"] .ed-in input,
+  html[data-stil="retro"] .ed-in select,
+  html[data-stil="retro"] .ed-in textarea { background: #050806; color: var(--led); border-color: var(--field-border); font-family: var(--f-display); }
+  html[data-stil="retro"] .field select:hover { border-color: var(--led); }
+  html[data-stil="retro"] .btn-accent { background: var(--led); color: var(--accent-ink); border-color: var(--led); font-family: var(--f-display); text-transform: uppercase; letter-spacing: .06em; box-shadow: 0 0 10px rgba(61, 255, 110, .45); }
+  html[data-stil="retro"] .status-strip { font-family: var(--f-display); text-transform: uppercase; letter-spacing: .06em; text-shadow: 0 0 5px currentColor; }
+  html[data-stil="retro"] .status-strip[data-level="ok"] { color: var(--ok); }
+  html[data-stil="retro"] .status-strip[data-level="warn"] { color: var(--warn); }
+  html[data-stil="retro"] .status-strip[data-level="bad"] { color: var(--bad); }
+  html[data-stil="retro"] .note.bad { color: #ffc2ba; }
+  /* Stellen, die in app.css --ink als Hintergrund oder Weiß fest eintragen (sonst hell auf hell) */
+  html[data-stil="retro"] .tip,
+  html[data-stil="retro"] .toast { background: #0a0f0c; color: var(--led); border: 1px solid var(--led); box-shadow: 0 0 12px rgba(61, 255, 110, .35); }
+  html[data-stil="retro"] .model-card { background: rgba(16, 22, 18, .85); }
+  html[data-stil="retro"] .model-card.loaded { background: var(--sheet); }
+  html[data-stil="retro"] .slot { background: #050806; color: var(--ink); border-color: var(--rule-strong); }
+  html[data-stil="retro"] .btn.sec,
+  html[data-stil="retro"] .orient-tools button { background: #050806; color: var(--led); border: 1px solid var(--field-border); }
+  html[data-stil="retro"] .btn.sec:hover,
+  html[data-stil="retro"] .orient-tools button:hover { border-color: var(--led); box-shadow: 0 0 8px rgba(61, 255, 110, .4); }
+  html[data-stil="retro"] .btn { background: var(--led); color: var(--accent-ink); }
+  html[data-stil="retro"] dialog { background: var(--sheet); color: var(--ink); border: 1px solid var(--led); box-shadow: 0 0 24px rgba(61, 255, 110, .3); }
+  html[data-stil="retro"] dialog::backdrop { background: rgba(0, 0, 0, .75); }
+}

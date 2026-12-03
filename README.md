@@ -8,7 +8,7 @@ Startwerte berechnen und direkt als **OrcaSlicer-Projekt (3MF)** speichern – m
 
 - **Rund 990 Drucker:** dieselbe Liste wie in OrcaSlicer – Geschwindigkeiten und Beschleunigung werden auf das Profil des gewählten Druckers begrenzt
 - **Eigener Drucker:** nicht in der Liste? Leeres Orca-Projekt mit deinem Drucker speichern und einlesen – Schritt-für-Schritt-Anleitung im Tool
-- **Modell laden:** STL (auch mit mehreren Körpern), mehrere Dateien, 3MF, Makerworld-ZIP
+- **Modell laden:** STL (auch mit mehreren Körpern), mehrere Dateien, 3MF, STEP (CAD), Makerworld-ZIP
 - **Lage auf dem Bett:** schlägt die Seite vor, die am wenigsten Stützen braucht – Stützen auf dem Teil zählen stärker, weil sie schwer abgehen
 - **Datenblatt:** Temperaturen, Schichthöhe, Geschwindigkeiten, Wände, Füllung, Stützen, Brim – je nach Filament, Objektart, Priorität und Belastung
 - **Mehrere Teile:** eigenes Filament, eigene Werte und eigener Slot je Teil
@@ -34,7 +34,7 @@ Ausführlich: **[Handbuch](HANDBUCH.md)** (auch als [PDF](docs/Handbuch.pdf)).
 
 - Windows, macOS oder Linux mit aktuellem Browser (Chrome, Edge, Firefox, Safari) – getestet ist Windows mit Chrome; auf Mac und Linux sollte es genauso laufen, Rückmeldungen willkommen
 - OrcaSlicer (Vorlagen erstellt mit 2.4.2)
-- Nur für die Live-Belegung: Python 3.8+ und ein Drucker mit Klipper/Moonraker – bei Werksfirmware nicht der Fall, siehe [Haftungsausschluss](#haftungsausschluss) und Handbuch. Start dann unter Windows über `Konfigurator starten.cmd`, unter Mac/Linux im Terminal mit `python3 tools/serve.py` und im Browser `http://127.0.0.1:8765` öffnen. In der Online-Version geht die Live-Abfrage nicht (der Browser blockiert Anfragen von einer https-Seite an den Drucker im Heimnetz).
+- Nur für die Live-Belegung: Python 3.8+ und ein Drucker mit Klipper/Moonraker – bei Werksfirmware nicht der Fall, siehe [Haftungsausschluss](#haftungsausschluss) und Handbuch. Start dann unter Windows über `Konfigurator starten.cmd`, unter Linux/Mac im Terminal mit `./konfigurator-starten.sh`. In der Online-Version geht die Live-Abfrage nicht (der Browser blockiert Anfragen von einer https-Seite an den Drucker im Heimnetz).
 
 ## Hinweise
 
@@ -48,15 +48,27 @@ Reines HTML/CSS/JavaScript ohne Build-Schritt (`<script src>`, funktioniert auch
 ```
 node tests/compare-v4.js      # gleiche Ergebnisse wie v4
 node tests/import.js          # Import (STL/ZIP/3MF)
+node tests/step.js            # STEP-Import (Maße, Einheiten, Volumen, Zusammenfassen; echte CAD-Dateien mit STEP_TESTDATA=<Pfad>)
 node tests/orient.js          # Lage-Bewertung
 node tests/export-project.js  # Makerworld-Umstellung, Lochverstärkung in 3MF-Projekten
+node tests/plattentyp.js  # Druckplatte im 3MF-Export (curr_bed_type, Temperaturfeld)
+node tests/plattenwahl.js  # Plattenauswahl nach Filament (aus den Orca-Profilen)
+node tests/zufuehrung.js  # TPU nur über den manuellen Slot (Kobra S1)
 node tests/holes.js           # Bohrloch-Erkennung
+node tests/naht-uebergang.js  # Schrägnaht, Absatz-Glättung, Stützen-Haftung im Export
+node tests/naht-je-teil.js  # Schrägnaht und Glättung je Teil
+node tests/steile-ueberhaenge.js  # Überhänge über 60°, „Überhang umkehren“, 3MF mit auto_drop
+node tests/part-sync.js       # „Alle Teile gleich“: Einstellungen und Bohrlöcher für alle Teile
+node tests/pruefbefunde-orig.js # Regressionstests der Prüfbefunde (NaN, Windung, 45°, Kugelhohlraum)
+node tests/stuetzen-stufe.js  # Stützen-Stufe: freie Decke ab 50 mm² und Gesamtüberhang ab 100 mm² (bzw. 3 %) = Stützen nötig (Sollwerte aus der Konstruktion)
 node tests/object-detect.js     # Objekt-Erkennung, HueForge-Vorlage, Schichthöhen aus der Datei (Sollwerte aus der Konstruktion)
 node tests/colour-changes.js   # Farbwechsel nach Höhe (Gravur): Schichthöhen, Slots, Schalen; BUHO3MF=<3mf> optional
 node tests/filament-db.js    # Filament-Liste: Zuordnung Material → Typ, Datenbank gegen Quelle (Stichproben)
 node tests/purge.js           # Reinigungslinie: Seite, Platzbedarf, G-Code (Sollwerte aus der Konstruktion)
-node tests/fragility.js       # Fragilität (Wandstärke, Z-Schwäche); FRAG3MF=<3mf> optional
-node tests/ui-neu.js          # Ansichten, Hell/Dunkel: Bereichsprüfung, Kontraste hell und dunkel, Schriftgrößen, Schritt-Leiste
+node tests/fragility.js       # Fragilität (Wandstärke, Z-Schwäche, Schwachstellen-Liste); FRAG3MF=<3mf> optional
+node tests/cockpit-panels.js  # Cockpit: Statusstreifen und Schubladen (DOM-Attrappe)
+node tests/ampel.js           # Druckbarkeits-Ampel: Note/Stufen/Gründe (von Hand gerechnete Sollwerte), Skript-Reihenfolge, EN-Texte
+node tests/ui-neu.js          # Ansichten (inkl. Retro 2000), Hell/Dunkel: Bereichsprüfung, Kontraste hell und dunkel, Schriftgrößen, Schritt-Leiste
 node tests/i18n.js            # Sprachwahl: Wörterbuch vollständig, Orca-Begriffe wörtlich, Übersetzer hin und zurück
 node tests/i18n-ui.js         # Sprachwahl: Satzvorlagen der Oberfläche, keine doppelten globalen Namen
 node tests/i18n-muster.js     # Sprachwahl: alle Texte des Rechenkerns übersetzt (≈ 15 s)

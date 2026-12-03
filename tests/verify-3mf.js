@@ -10,7 +10,7 @@ const { execFileSync } = require('child_process');
 const fflate = require('../vendor/fflate.min.js');
 
 const ROOT = path.join(__dirname, '..');
-const ORCA = process.env.ORCA || 'C:\\Program Files\\OrcaSlicer\\orca-slicer.exe';
+const { runOrca } = require('../tools/plattform');
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'verify3mf-'));
 
 const ctx = vm.createContext({ console, TextDecoder });
@@ -68,7 +68,8 @@ function parseGcode(text) {
     const mk = /^G9111 bedTemp=(\d+) extruderTemp=(\d+)/.exec(line); // Anycubic-Startmakro (Kobra S1)
     if (mk) { bedCmds.push(+mk[1]); nozzleCmds.push(+mk[2]); }
     const tn = /^M10[49] .*?S(\d+)/.exec(line); if (tn && +tn[1] > 0) nozzleCmds.push(+tn[1]);
-    const tb = /^M1[49]0 .*?S(\d+)/.exec(line); if (tb && +tb[1] > 0) bedCmds.push(+tb[1]);
+    // Der Start-G-Code der Kobra S1 heizt das Bett vor dem Z-Probe bewusst etwas höher vor („preheat bed a little higher“): kein Exportwert
+    const tb = /^M1[49]0 .*?S(\d+)/.exec(line); if (tb && +tb[1] > 0 && !/preheat bed a little higher/.test(line)) bedCmds.push(+tb[1]);
     const ac = /^M204 .*?S(\d+)/.exec(line) || /^SET_VELOCITY_LIMIT .*?ACCEL=(\d+)/.exec(line); if (ac) accel = +ac[1];
     if (!/^G[01] /.test(line)) continue;
     if (/^Support/i.test(type) && / E\.?\d/.test(line)) supportMoves++;
@@ -104,7 +105,7 @@ for (const [i, c] of (ONLY_MW ? [] : CASES).entries()) {
   const dir = path.join(OUT, 'case' + i); fs.mkdirSync(dir);
   const file = path.join(dir, 'export.3mf'); fs.writeFileSync(file, bytes);
   console.log(`\nFall ${i + 1}: ${c.printer} · ${r.m.name} · ${r.ob.label} · Slot ${c.slot + 1} · ${geom.name}`);
-  try { execFileSync(ORCA, ['--slice', '0', '--outputdir', dir, file], { stdio: 'pipe', timeout: 240000 }); }
+  try { runOrca(['--slice', '0', '--outputdir', dir, file], { stdio: 'pipe', timeout: 240000 }); }
   catch (e) { check(false, 'Orca-CLI fehlgeschlagen: ' + (e.stderr || e.message).toString().slice(0, 300)); continue; }
   const gfile = fs.readdirSync(dir).find(f => f.endsWith('.gcode'));
   if (!gfile) { check(false, 'kein G-Code erzeugt'); continue; }
@@ -114,7 +115,9 @@ for (const [i, c] of (ONLY_MW ? [] : CASES).entries()) {
   for (const p of K.plannedChanges(r, c.slot, c.live)) {
     const raw = g.cfg[p.key];
     if (raw === undefined) { check(false, `${p.key}: fehlt im G-Code`); continue; }
-    const got = p.perSlot ? raw.split(/[,;]/)[p.index] : raw;
+    // Orca ≥ 2.5 schreibt Prozesswerte als Liste je Düsenvariante („20,20,20,20“): gelten alle Einträge gleich, zählt der Wert
+    const parts = raw.split(',');
+    const got = p.perSlot ? raw.split(/[,;]/)[p.index] : (parts.length > 1 && parts.every(x => x === parts[0]) ? parts[0] : raw);
     if (got === undefined) { check(false, `${p.key}: kein Wert für Slot ${p.index + 1} (${raw})`); continue; }
     const same = got.toUpperCase() === p.value.toUpperCase() || (!isNaN(+got) && !isNaN(+p.value) && Math.abs(+got - +p.value) < 1e-6) || got.replace(/%$/, '') === p.value.replace(/%$/, '');
     check(same, `${p.label} (${p.key}): erwartet ${p.value}, im G-Code ${got}`);
@@ -156,7 +159,7 @@ function sliceParts(label, printer, parts, expectPlates) {
   check(plateCount === expectPlates, `${plateCount} Platte(n), erwartet ${expectPlates}`);
   const dir = path.join(OUT, label.replace(/\W+/g, '_')); fs.mkdirSync(dir);
   const file = path.join(dir, 'export.3mf'); fs.writeFileSync(file, bytes);
-  try { execFileSync(ORCA, ['--slice', '0', '--outputdir', dir, file], { stdio: 'pipe', timeout: 240000 }); }
+  try { runOrca(['--slice', '0', '--outputdir', dir, file], { stdio: 'pipe', timeout: 240000 }); }
   catch (e) { check(false, 'Orca-CLI fehlgeschlagen: ' + (e.stderr || e.message).toString().slice(0, 300)); return null; }
   const gfiles = fs.readdirSync(dir).filter(f => f.endsWith('.gcode')).sort();
   check(gfiles.length === expectPlates, `G-Code je Platte: ${gfiles.join(', ')}`);
@@ -192,7 +195,7 @@ if (!ONLY_MW) {
   const dir = path.join(OUT, 'je_teil'); fs.mkdirSync(dir);
   const file = path.join(dir, 'export.3mf'); fs.writeFileSync(file, bytes);
   try {
-    execFileSync(ORCA, ['--slice', '0', '--outputdir', dir, file], { stdio: 'pipe', timeout: 240000 });
+    runOrca(['--slice', '0', '--outputdir', dir, file], { stdio: 'pipe', timeout: 240000 });
     const text = fs.readFileSync(path.join(dir, fs.readdirSync(dir).find(f => f.endsWith('.gcode'))), 'utf8');
     // Bahnen je Objekt und Art zählen (Orca markiert Objekte mit "; printing object <name>")
     const per = {}; let obj = null, type = '';
@@ -246,7 +249,7 @@ if (!ONLY_MW) {
     if (label === 'mit') check((ms.match(/subtype="modifier_part"/g) || []).length === 1 && /sparse_infill_density" value="100%"/.test(ms), 'Modifikator mit 100 % Füllung in der 3MF');
     const dir = path.join(OUT, 'loch_' + label); fs.mkdirSync(dir);
     const file = path.join(dir, 'export.3mf'); fs.writeFileSync(file, bytes);
-    try { execFileSync(ORCA, ['--slice', '0', '--outputdir', dir, file], { stdio: 'pipe', timeout: 240000 }); }
+    try { runOrca(['--slice', '0', '--outputdir', dir, file], { stdio: 'pipe', timeout: 240000 }); }
     catch (e) { check(false, 'Orca-CLI fehlgeschlagen: ' + (e.stderr || e.message).toString().slice(0, 300)); continue; }
     const text = fs.readFileSync(path.join(dir, fs.readdirSync(dir).find(f => f.endsWith('.gcode'))), 'utf8'), g = parseGcode(text);
     used[label] = { mm: Number((text.match(/^; filament used \[mm\] = ([\d.]+)/m) || [])[1]), g };
@@ -277,7 +280,7 @@ if (MW && fs.existsSync(MW)) {
     check(fflate.strFromU8(z['Metadata/model_settings.config']).includes('paint_color') === fflate.strFromU8(fflate.unzipSync(new Uint8Array(fs.readFileSync(MW)))['Metadata/model_settings.config']).includes('paint_color') && Object.keys(z).filter(k => k.startsWith('3D/Objects/')).length === 8, 'Geometrie-Dateien und Bemalung unverändert übernommen');
     const dir = path.join(OUT, 'mw_' + printer); fs.mkdirSync(dir);
     const file = path.join(dir, 'export.3mf'); fs.writeFileSync(file, res.bytes);
-    try { execFileSync(ORCA, ['--slice', '0', '--outputdir', dir, file], { stdio: 'pipe', timeout: 400000 }); }
+    try { runOrca(['--slice', '0', '--outputdir', dir, file], { stdio: 'pipe', timeout: 400000 }); }
     catch (e) { check(false, 'Orca-CLI fehlgeschlagen: ' + (e.stderr || e.message).toString().slice(0, 300)); continue; }
     const gfiles = fs.readdirSync(dir).filter(f => /^plate_\d+\.gcode$/.test(f)).sort();
     check(gfiles.length === res.plateCount, `G-Code je Platte: ${gfiles.join(', ')}`);

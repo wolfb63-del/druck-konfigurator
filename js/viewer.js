@@ -6,10 +6,16 @@ const Viewer = (() => {
   const COLORS = { bed: [.60, .66, .74], over: [.90, .32, .31], near: [.95, .71, .24], ok: [.25, .66, .96] };
   const MARKER_COLOR = 0xffcc00;
   const CLICK_TOLERANCE_PX = 5;
+  // Kameraflug zum neuen Modell: kritisch gedämpfte Feder (Dämpfung 1,0, kein Überschwingen), Reaktionszeit in s
+  const GLIDE_RESPONSE_S = 0.5;
+  const GLIDE_SUBSTEP_S = 1 / 120;   // Rechenschritt der Feder (stabil für w·dt < 1)
+  const GLIDE_MAX_FRAME_S = 0.25;    // längere Bildpausen (z. B. Tab im Hintergrund) nicht aufholen
 
   let renderer = null, scene, camera, controls, stage;
   let mesh = null, grid = null, axes, geomRef = null, maxDim = 100;
   let wireframeOn = false;
+  let glide = null;   // laufender Kameraflug: { camTo, tgtTo, camV, tgtV, last }
+  let rings = [];   // Schwachstellen-Marker (Ringe in Z, js/fragility-ui.js)
   const clip = { on: false, axis: 'x', fraction: 0, plane: null, helper: null };
   const measure = { on: false, points: [], markers: [], line: null, onChange: () => {} };
   const pick = { on: false, onPick: null };   // Fläche anklicken → Dreiecksindex
@@ -47,7 +53,8 @@ const Viewer = (() => {
     initPicking();
     new ResizeObserver(resize).observe(stage);
     resize();
-    (function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+    controls.addEventListener('start', () => { glide = null; });   // Anfassen unterbricht den Flug sofort
+    (function loop(now) { requestAnimationFrame(loop); if (glide) stepGlide(now || performance.now()); controls.update(); renderer.render(scene, camera); })();
   }
 
   function resize() {
@@ -66,6 +73,28 @@ const Viewer = (() => {
     axes.scale.setScalar(size * 0.75);
   }
 
+  // Ringe um das Teil in der Höhe z (mm über dem Bett) – je Schwachstelle aus analyzeFragility().schwachstellen
+  function clearRings() {
+    for (const l of rings) { scene.remove(l); l.geometry.dispose(); l.material.dispose(); }
+    rings = [];
+  }
+  function setWeakRings(spots) {
+    if (!renderer) return;
+    clearRings();
+    if (!geomRef || !spots || !spots.length) return;
+    const rx = geomRef.x / 2 + maxDim * 0.03, ry = geomRef.y / 2 + maxDim * 0.03, seg = 64;
+    for (const s of spots) {
+      if (!(typeof s.z === 'number')) continue;
+      const p = new Float32Array(seg * 3);
+      for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2; p[i * 3] = Math.cos(a) * rx; p[i * 3 + 1] = Math.sin(a) * ry; p[i * 3 + 2] = s.z; }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      const l = new THREE.LineLoop(g, new THREE.LineBasicMaterial({ color: MARKER_COLOR, depthTest: false, transparent: true }));
+      l.renderOrder = 5;
+      scene.add(l); rings.push(l);
+    }
+  }
+
   function disposeMesh() {
     if (!mesh) return;
     scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh = null;
@@ -75,6 +104,7 @@ const Viewer = (() => {
   function show(geom) {
     if (!renderer) return false;
     disposeMesh();
+    clearRings();
     geomRef = geom;
     const g = new THREE.BufferGeometry();
     const cx = (geom.mn[0] + geom.mx[0]) / 2, cy = (geom.mn[1] + geom.mx[1]) / 2, cz = geom.mn[2];
@@ -95,14 +125,52 @@ const Viewer = (() => {
     setClipFraction(0);
     clearMeasurement();
 
-    camera.position.set(maxDim * 1.3, -maxDim * 1.5, maxDim * 1.1);
+    // Clipping-Abstände sofort passend setzen, nur die Kamera selbst gleitet zum neuen Ausschnitt
     camera.near = maxDim / 100; camera.far = maxDim * 60; camera.updateProjectionMatrix();
-    controls.target.set(0, 0, geom.z / 2); controls.update();
+    flyTo(new THREE.Vector3(maxDim * 1.3, -maxDim * 1.5, maxDim * 1.1), new THREE.Vector3(0, 0, geom.z / 2));
     return true;
+  }
+
+  function prefersReducedMotion() {
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+  }
+
+  // Feder je Vektor: a = w²·(Ziel − Ort) − 2w·v. Startet vom aktuellen Ort, ein Eingriff des Nutzers bricht sie ab.
+  function springStep(pos, vel, to, w, dt) {
+    vel.x += (w * w * (to.x - pos.x) - 2 * w * vel.x) * dt;
+    vel.y += (w * w * (to.y - pos.y) - 2 * w * vel.y) * dt;
+    vel.z += (w * w * (to.z - pos.z) - 2 * w * vel.z) * dt;
+    pos.x += vel.x * dt; pos.y += vel.y * dt; pos.z += vel.z * dt;
+  }
+
+  function stepGlide(now) {
+    // Echtzeit in festen Teilschritten: auch bei wenigen Bildern pro Sekunde dauert der Flug gleich lang
+    const elapsed = Math.min((now - glide.last) / 1000, GLIDE_MAX_FRAME_S);
+    glide.last = now;
+    const w = 2 * Math.PI / GLIDE_RESPONSE_S;
+    const steps = Math.max(1, Math.ceil(elapsed / GLIDE_SUBSTEP_S)), dt = elapsed / steps;
+    for (let i = 0; i < steps; i++) {
+      springStep(camera.position, glide.camV, glide.camTo, w, dt);
+      springStep(controls.target, glide.tgtV, glide.tgtTo, w, dt);
+    }
+    const rest = maxDim * 0.002;
+    const settled = camera.position.distanceTo(glide.camTo) < rest && controls.target.distanceTo(glide.tgtTo) < rest
+      && glide.camV.length() < rest && glide.tgtV.length() < rest;
+    if (settled) { camera.position.copy(glide.camTo); controls.target.copy(glide.tgtTo); glide = null; }
+  }
+
+  function flyTo(camTo, tgtTo) {
+    if (prefersReducedMotion()) {
+      glide = null;
+      camera.position.copy(camTo); controls.target.copy(tgtTo); controls.update();
+      return;
+    }
+    glide = { camTo, tgtTo, camV: new THREE.Vector3(), tgtV: new THREE.Vector3(), last: performance.now() };
   }
 
   function clear() {
     disposeMesh();
+    clearRings();
     geomRef = null;
     clearMeasurement();
   }
@@ -210,5 +278,5 @@ const Viewer = (() => {
     });
   }
 
-  return { available, init, show, clear, colorize, colorizeClasses, setWireframe, setAxes, setClip, setClipAxis, setClipFraction, setMeasure, setPick };
+  return { available, init, show, clear, colorize, colorizeClasses, setWireframe, setAxes, setClip, setClipAxis, setClipFraction, setMeasure, setPick, setWeakRings };
 })();

@@ -7,6 +7,7 @@ Die Dateien in `vendor/` stammen von Dritten und stehen unter deren Lizenz, nich
 | `vendor/three.min.js` | [three.js](https://github.com/mrdoob/three.js) r128 | MIT, Copyright © 2010–2021 three.js authors |
 | `vendor/OrbitControls.js` | three.js (examples/js) r128 | MIT, Copyright © 2010–2021 three.js authors |
 | `vendor/fflate.min.js` | [fflate](https://github.com/101arrowz/fflate) 0.8.2 | MIT, Copyright © Arjun Barrett |
+| `vendor/occt-import-js.js`, `vendor/occt-wasm.js` (WASM als Base64) | [occt-import-js](https://github.com/kovacsv/occt-import-js) 0.0.23 (enthält Open CASCADE Technology) | LGPL-2.1; Lizenztexte: `vendor/license.occt-import-js.txt`, `vendor/license.occt.txt`. Quelltext: siehe Projektseite. Das WASM ist eine vorübersetzte Binärdatei (aus dem npm-Paket 0.0.23), sie wurde nicht im Quelltext geprüft. |
 | `js/filament-db.js` (Daten, erzeugt mit `tools/make-filament-db.js`) | [SpoolmanDB](https://github.com/Donkie/SpoolmanDB) | MIT, Copyright © 2024 Donkie |
 
 ## MIT-Lizenz (Wortlaut)

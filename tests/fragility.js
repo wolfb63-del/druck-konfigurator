@@ -128,6 +128,27 @@ check('Laufzeit 190.000 Dreiecke < 8 s', ms < 8000, ms);
 const pinOnly = K.makeGeom('stift', build([['s', cylinder(0, 0, 1.5, 0, 25)]]).pos), fp = K.analyzeFragility(pinOnly, { lineWidth: LW });
 // Trägheitsradius Vollkreis r/2 = 0,75 (24-Eck etwas kleiner); Material darüber 25 − 0,1 → ≈ 33
 check('Stift: Schlankheit ≈ 25 / 0,75 (±5 %)', fp.zWorst && Math.abs(fp.zWorst.slender - 24.9 / 0.75) / 33.2 < 0.05, fp.zWorst && fp.zWorst.slender);
+// 5c) Schwachstellen-Liste (additiv zu zWorst). Soll von Hand: Stift Ø 3 × 25, Trägheitsradius 0,75 mm.
+//     Warnschwelle Höhe/Radius ≥ 30 → Material darüber ≥ 22,5 mm → nur die untersten ≈ 2,5 mm sind auffällig;
+//     die ~12 Scheiben dort (Abstand 0,2 mm) ergeben EINE Stelle, nicht zwölf. Schlankheit unten ≈ 24,9 / 0,75 = 33.
+{
+  const ws = fp.schwachstellen;
+  check('Schwachstellen: Feld vorhanden, Liste', Array.isArray(ws), typeof ws);
+  check('Stift: genau eine Schwachstelle (Scheiben zusammengefasst)', ws.length === 1, ws.length);
+  const w = ws[0] || {};
+  check('Stift: Stelle direkt über dem Bett (z < 0,5, zVon < 0,5)', w.z < 0.5 && w.zVon < 0.5, JSON.stringify(w));
+  check('Stift: Stelle reicht bis ≈ 2,4 mm (2,0–2,8)', w.zBis > 2.0 && w.zBis < 2.8, w.zBis);
+  check('Stift: Schlankheit der Stelle ≈ 33 (±5 %), Klasse gelb', Math.abs(w.slender - 33.2) / 33.2 < 0.05 && w.cls === 1, w.slender + ' ' + w.cls);
+  check('Stift: zWorst unverändert vorhanden (additiv)', fp.zWorst && fp.zWorst.cls === 1);
+  const cubeG = K.makeGeom('wuerfel', build([['b', box(0, 0, 0, 20, 20, 20)]]).pos), fc = K.analyzeFragility(cubeG, { lineWidth: LW });
+  check('Würfel 20 mm: keine Schwachstellen', Array.isArray(fc.schwachstellen) && fc.schwachstellen.length === 0, JSON.stringify(fc.schwachstellen));
+  // Prüfbefund M1: vier gleiche Stifte auf einer Platte sind vier Stellen (nicht eine). Soll: 4 getrennte Stifte Ø 3 × 25,
+  // je Trägheitsradius 0,75 mm → je eine Stelle; die Platte (60 × 60 × 2) ist kompakt und nie auffällig.
+  const four = K.analyzeFragility(K.makeGeom('vier', build([['p', box(0, 0, 0, 60, 60, 2)],
+    ['a', cylinder(10, 10, 1.5, 2, 27)], ['b', cylinder(50, 10, 1.5, 2, 27)], ['c', cylinder(10, 50, 1.5, 2, 27)], ['d', cylinder(50, 50, 1.5, 2, 27)]]).pos), { lineWidth: LW });
+  check('vier Stifte: genau vier Schwachstellen', four.schwachstellen.length === 4, four.schwachstellen.length);
+  check('vier Stifte: alle direkt über der Platte (z - 2 < 0,5)', four.schwachstellen.every(w => w.zVon - 2 < 0.5), JSON.stringify(four.schwachstellen.map(w => w.zVon)));
+}
 {
   const isl = vm.runInContext('fragIslands', ctx), seg = [];
   const a = 0.7, rot = ([x, y]) => [100 + x * Math.cos(a) - y * Math.sin(a), 200 + x * Math.sin(a) + y * Math.cos(a)];

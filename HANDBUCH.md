@@ -35,7 +35,7 @@ Alles läuft lokal in deinem Browser. Es werden keine Modelle oder Daten ins Int
 1. Das Projekt als ZIP herunterladen (auf GitHub: **Code → Download ZIP**) und in einen Ordner entpacken, z. B. `C:\Druck-Konfigurator`.
 2. Starten – zwei Möglichkeiten:
    - **Normal:** Doppelklick auf **`index.html`**. Alles funktioniert; die Filament-Belegung trägst du einmal im Export-Dialog ein (siehe [Kapitel 9](#9-3mf-für-orcaslicer-speichern)).
-   - **Mit Live-Abfrage** (nur Rinkhals/Moonraker, braucht Python): unter Windows Doppelklick auf **`Konfigurator starten.cmd`**; unter Mac/Linux im Projektordner im Terminal `python3 tools/serve.py` eingeben und im Browser `http://127.0.0.1:8765` öffnen. Es öffnet sich ein schwarzes Fenster (lokaler Webserver) und der Browser mit dem Tool. Das Fenster offen lassen, solange du das Tool benutzt. Der Server ist nur auf deinem PC erreichbar. Direkt geöffnet (`index.html`) blockiert der Browser die Antworten der Drucker.
+   - **Mit Live-Abfrage** (nur Rinkhals/Moonraker, braucht Python): unter Windows Doppelklick auf **`Konfigurator starten.cmd`**; unter Linux/Mac im Projektordner `./konfigurator-starten.sh` ausführen (öffnet den Browser selbst, Port 8765; alternativ `python3 tools/serve.py` und `http://127.0.0.1:8765` öffnen). Es öffnet sich ein schwarzes Fenster bzw. das Terminal (lokaler Webserver) und der Browser mit dem Tool. Das Fenster offen lassen, solange du das Tool benutzt. Der Server ist nur auf deinem PC erreichbar. Direkt geöffnet (`index.html`) blockiert der Browser die Antworten der Drucker.
 
 > Deine eigenen Filamentwerte speichert der Browser getrennt je Startart. Bleib deshalb bei einer Startart – oder übertrage die Werte über **Profile → Profile exportieren/importieren**.
 
@@ -49,7 +49,9 @@ Alles läuft lokal in deinem Browser. Es werden keine Modelle oder Daten ins Int
 - **Sprache:** Der Knopf **EN/DE** in der Kopfzeile schaltet die Oberfläche auf Englisch bzw. zurück; ohne eigene Wahl richtet sie sich nach der Browsersprache. Die Datenblatt-Begriffe heißen auf Englisch wie im englischen OrcaSlicer. Dieses Handbuch gibt es nur auf Deutsch.
 - **Fußzeile:** Haftungsausschluss, **Datenschutz**, **Kontakt** (E-Mail-Adresse bw.3d.druck@gmail.com mit **Kopieren**-Knopf) und der Link zu **Facebook**.
 - **Kopfzeile:** Drucker umschalten (**Kobra S1** / **U1** / **Anderer Drucker …**), Düsengröße und Düsenmaterial.
-- **Ansicht:** im Menü **Ansicht** in der Kopfzeile wählbar. Der Knopf mit Mond bzw. Sonne daneben schaltet jede Ansicht **hell oder dunkel**; ohne eigene Wahl folgt die Seite der Einstellung von Windows bzw. Browser. **Verbesserte Lesbarkeit** (Standard): kräftigere Kontraste und Feldränder, gut sichtbarer Tastatur-Fokus, keine Schrift unter 12 px, größere „?“-Punkte. **Schlicht:** reduzierte, helle Gestaltung nach Apple-Prinzipien mit denselben Verbesserungen. In beiden Stufen zeigt die Kopfzeile das Logo „BW 3D-Druck“. Während Lage und Stabilität berechnet werden, läuft unter dem Hinweistext ein Fortschrittsbalken. **Original:** die bisherige Oberfläche. Die Wahl merkt sich der Browser.
+- **Ansicht:** im Menü **Ansicht** in der Kopfzeile wählbar. Der Knopf mit Mond bzw. Sonne daneben schaltet jede Ansicht **hell oder dunkel**; ohne eigene Wahl folgt die Seite der Einstellung von Windows bzw. Browser. **Verbesserte Lesbarkeit:** kräftigere Kontraste und Feldränder, gut sichtbarer Tastatur-Fokus, keine Schrift unter 12 px, größere „?“-Punkte. **Schlicht:** reduzierte, helle Gestaltung nach Apple-Prinzipien mit denselben Verbesserungen. **Retro 2000:** schwarzes Gerätedesign der Jahrtausendwende mit grüner LED-Beschriftung, immer dunkel (der Hell/Dunkel-Knopf ändert dort nichts), gedruckt wird hell. In allen drei neuen Stufen zeigt die Kopfzeile das Logo „BW 3D-Druck“. Während Lage und Stabilität berechnet werden, läuft unter dem Hinweistext ein Fortschrittsbalken. **Original** (Standard): die bisherige Oberfläche. Die Wahl merkt sich der Browser.
+- **Vorschlag bei „Objekt“:** Die automatische Wahl ist nur ein Vorschlag aus der Form des Modells. Die Karte darunter nennt den Grund und die damit festgelegten Werte (Wandlinien, Deck- und Bodenschichten, Füllung). **Passt so** übernimmt die Wahl, **Stattdessen: …** wählt die zweitbeste, **Anders wählen** öffnet die Liste. **Unsicherer Vorschlag** (Warnfarbe) heißt: mehrere Merkmale passen oder der Messwert liegt nah an der Erkennungsgrenze – die Wahl besonders prüfen.
+- **Vorschau neben den Werten** und **Cockpit** (Schalter neben den Reitern, nur auf großen Fenstern): *Vorschau neben den Werten* legt die 3D-Ansicht über das Datenblatt. *Cockpit* (ab 1700 × 700 Pixel) bringt alles auf eine Seite ohne Seitenscrollen: vier Spalten – Auswahl, Modell (Teile, Ampel, Lage, Löcher, Stabilität), kompakte 3D-Vorschau und Ergebnis mit dem Export-Kasten oben. Im Ergebnis zeigt ein **Statusstreifen** die Zahl der Achtungen und Hinweise (Klick springt bei Achtung zur Achtung-Meldung, sonst öffnet er die Schublade „Hinweise“; die Schublade wechselt nie von selbst), die Detail-Listen (Hinweise, Slicer-Reihenfolge, Stützparameter, JSON-Import) liegen in **Schubladen** mit Reitern. Hilfetexte unter den Feldern entfallen dort; lange Listen scrollen in ihrer Spalte. Die Wahl bleibt im Browser gespeichert; ohne Schalter bleibt alles wie gewohnt.
 
 ### Anderer Drucker
 
@@ -93,6 +95,7 @@ Einschränkung: Filamentprofile werden nicht nach Materialtyp (PLA/PETG/…) gew
 | Datei | Was passiert |
 |---|---|
 | **STL** | Wird eingelesen; stecken mehrere getrennte Körper darin, werden sie als einzelne Teile erkannt. |
+| **STEP** (.step, .stp) | CAD-Datei: sich berührende oder überlappende Körper bleiben ein Teil (eine Baugruppe wird so ein druckbares Bauteil), nur getrennt liegende Körper werden einzelne Teile; die Einheit der Datei (mm, Zoll, m) wird in Millimeter umgerechnet. Das Programmteil dafür (ca. 7,6 MB) wird erst beim ersten STEP geladen, das dauert einen Moment. Das Netz ist eine Näherung (Abweichung ca. 0,1 % der Modellgröße). Farben aus der Datei werden nicht übernommen; STEP in einer ZIP wird nicht gelesen. |
 | **mehrere STLs** | Alle zusammen als ein Projekt mit Teileliste. |
 | **3MF** | Projekte aus OrcaSlicer, Bambu Studio oder Makerworld: Objekte, Platten und Slot-Zuweisung werden übernommen (Modifier und Hilfskörper werden nicht als Teil gezählt). Einfache 3MF ohne diese Projektdaten (z. B. aus Cura, PrusaSlicer oder einem CAD-Programm) werden wie eine STL behandelt: nur die Form, mit Lage-Tasten; eine Bemalung aus PrusaSlicer geht dabei verloren. |
 | **ZIP** (z. B. von Makerworld) | Wird entpackt. Liegt genau eine 3MF darin, wird diese verwendet, sonst alle STLs. |
@@ -107,6 +110,7 @@ Bei mehreren Teilen erscheint in der Modellkarte eine **Teileliste**. Jede Zeile
 
 - **Anklicken wählt ein Teil.** Das Formular links, das Datenblatt und die 3D-Ansicht gelten dann für dieses Teil – oben im Formular steht **„Einstellungen für Teil“** mit dem Namen.
 - Jedes Teil merkt sich **eigenes Filament, Objektart, Priorität, Belastung, Support und Stützreduzierung**.
+- Mit dem Schalter **„Alle Teile gleich“** gelten Filament, Objektart, Priorität, Belastung, Support und Stützreduzierung für alle Teile (praktisch, wenn du mit dem Vorschlag der Objekt-Erkennung nicht einverstanden bist). Beim Einschalten werden die Werte des gewählten Teils für alle übernommen, vorher einzeln geänderte Werte gehen dabei verloren. Der Slot bleibt je Teil. Bei den Bohrlöchern gilt dann **„Alle an/aus (alle Teile)“** für die Löcher aller Teile; die einzelnen Häkchen bleiben je Teil.
 - Über **Slot** kannst du jedem Teil einen eigenen Filament-Slot geben. „Wie beim Export gewählt“ bedeutet: Das Teil bekommt den Standard-Slot aus dem Export-Dialog.
 
 ---
@@ -124,13 +128,14 @@ Unter **Lage auf dem Bett** bewertet das Tool, wie viele Stützen die aktuelle L
 - **↻ X / ↻ Y / ↻ Z** – um 90° drehen. **Original** – Lage aus der Datei.
 - Wird ein Teil, das als **kritisch** eingestuft ist, durch den Vorschlag in Z schwächer (eine schmale Stelle stünde aufrecht), steht unter dem Vorschlag ein gelber Hinweis **„Achtung Stabilität“**. Dann weniger Stützen gegen Festigkeit abwägen. Das ist nur eine Näherung. Der Hinweis erscheint beim Einzelvorschlag, nicht bei „Alle Teile nach Vorschlag ausrichten“.
 - Bei mehreren Teilen: **Alle Teile nach Vorschlag ausrichten**.
+- **Beste Seiten aufs Bett:** Unter dem Vorschlag zeigen drei **Lage-Karten** die drei am besten bewerteten Seiten – je mit Stützmenge, Auflagefläche und Höhe; die aktuelle Lage ist als „aktuell“ markiert. Ein Klick auf eine Karte dreht das Teil in diese Lage (wie **Übernehmen**). Die Karten sind nur eine andere Darstellung derselben Bewertung (Stützen Bett/Teil, Auflage, Höhe) und teilen deren Grenzen; bei 3MF-Projekten fehlen sie, weil die Lage dort bleibt.
 - Unter der Modell-Karte zeigt eine **kleine 3D-Vorschau** das gewählte Teil in seiner aktuellen Lage – rot eingefärbte Flächen brauchen Stützen. Ziehen dreht die Ansicht, das Mausrad zoomt.
 
 Bei 3MF-Projekten bleibt die Lage des Designers erhalten; Drehen ist dort gesperrt.
 
 ### Bohrlöcher verstärken
 
-Unter **Bohrlöcher verstärken** listet das Tool die runden Löcher des gewählten Teils auf – senkrecht und waagerecht, mit Durchmesser, Tiefe und Lage. Nichts wird automatisch geändert: Setze ein **Häkchen** bei den Löchern, die Last tragen (z. B. Schraubenlöcher). Beim 3MF-Export bekommt jedes angehakte Loch in Orca einen **Modifikator**: einen Ring von 3 mm rund um das Loch mit **100 % Füllung**. Dort ist das Teil dann massiv und verteilt die Last der Schraube besser.
+Unter **Bohrlöcher verstärken** listet das Tool die runden Löcher des gewählten Teils auf – senkrecht und waagerecht, mit Durchmesser, Tiefe und Lage. Nichts wird automatisch geändert: Setze ein **Häkchen** bei den Löchern, die Last tragen (z. B. Schraubenlöcher). Beim 3MF-Export bekommt jedes angehakte Loch in Orca einen **Modifikator**: einen Ring von 3 mm rund um das Loch mit **100 % Füllung**. Dort ist das Teil dann massiv und verteilt die Last der Schraube besser. Bei Projekten mit mehreren Teilen wählt **Alle Löcher aller Teile an/aus** alle erkannten Löcher aller Teile auf einmal (nochmal klicken = alle ab); die Zeile darunter zählt, wie viele angehakt sind.
 
 - Nach einer Drehung wird neu erkannt, die Häkchen werden zurückgesetzt.
 - Funktioniert bei STL-Teilen und bei 3MF-Projekten (Orca, Bambu Studio, Makerworld). Bei 3MF-Projekten kommt der Modifikator in die übernommene Datei; Lage, Platten und Farben des Designers bleiben. Steht ein Objekt mehrfach auf dem Bett, gilt der Modifikator für alle Kopien.
@@ -144,8 +149,22 @@ Unter **Stabilität** bewertet das Tool das gewählte Teil, auch wenn das Projek
 Das ist eine **Näherung aus der Geometrie, keine Festigkeitsberechnung**. Das Tool ändert keine Druckwerte und auch nicht den 3MF-Export. Was du übernehmen willst, stellst du selbst in OrcaSlicer ein. Farbkarte und Grenzen: siehe 3D-Ansicht (Abschnitt 11) und Abschnitt 12.
 
 
+**Schwachstellen in Z:** Unter der Bewertung listet das Tool die schmalen Stellen auf, an denen das Teil zwischen den Schichten brechen könnte – je Stelle die Höhe über dem Bett, die Schlankheit (Höhe des Materials darüber geteilt durch den Trägheitsradius des Querschnitts) und das Material darüber. Aufeinanderfolgende Scheiben derselben Stelle werden zu einer Stelle zusammengefasst, es bleiben höchstens zehn (die schlankesten). In der 3D-Ansicht **Stabilität** liegt um jede Stelle ein gelber Ring in ihrer Höhe. Grenzen: Bewertet wird nur der Querschnitt, nicht die Last; „schlank“ heißt nicht „bricht“. Strukturen dünner als der Scheibenabstand (0,2 mm) können durchfallen (siehe Kopfkommentar von js/fragility.js).
+
 **Sehr detailreiche Modelle:** Rechnet die automatische Bewertung länger als etwa 4 Sekunden, bricht das Tool sie ab, damit die Seite nicht hängt. Modelle mit mehr als 300.000 Dreiecken werden gar nicht erst automatisch bewertet. In der Teileliste steht dann **„Stabilität: per Klick“**, in der Modell-Karte startet **Jetzt berechnen** die vollständige Bewertung (kann einige Sekunden dauern).
 ---
+
+### Druckbarkeits-Ampel (Heuristik)
+
+Oben in der Modell-Karte fasst die **Druckbarkeit** die vorhandenen Prüfungen zu einer **Note von 1,0 (gut) bis 5,0 (kritisch)** zusammen, mit der Ampelfarbe (**Gut druckbar** / **Mit Vorsicht** / **Kritisch**) und bis zu **drei Hauptgründen**. Eingerechnet werden: Überhang (Anteil der Oberfläche), kleine Auflagefläche, dünnste Wand, Schwachstellen in Z, sehr schlanke Form, Hinweise im Datenblatt und – nur wenn das Bett bekannt ist – ob das Teil überhaupt aufs Bett passt (dann immer „Kritisch“).
+
+**Das ist eine gesetzte Heuristik ohne unabhängige Quelle.** Die Gewichte (Abzüge in Punkten von 100, Stufengrenzen bei 80 und 55 Punkten, Note = 1 + Abzug / 25) stammen nicht aus einer Messreihe an gedruckten Teilen und sind an keiner Referenz kalibriert; sie sind in js/ampel.js ausgeschrieben und dort kommentiert. Die Note taugt zum Vergleichen und als Warnhilfe, sie sagt **nicht**, ob ein Druck gelingt, und sie ersetzt weder die Schichtvorschau in OrcaSlicer noch einen Probedruck. Weitere Grenzen:
+
+- Die Abzüge werden einfach addiert; Wechselwirkungen zwischen den Gründen sind nicht modelliert.
+- Die Wandstärke-Schwellen (0,8 / 1,2 / 1,6 mm) sind feste Millimeterwerte für 0,4er-Düsen.
+- „Passt aufs Bett“ vergleicht nur Breite und Tiefe (auch um 90° gedreht), nicht die Höhe.
+- Solange die Stabilität noch nicht berechnet ist (bei sehr detailreichen Modellen nur auf Klick), fehlen Wand und Z-Schwäche in der Note; ein Hinweis darunter sagt das.
+- Die Ampel ändert keine Druckwerte und nicht den Export.
 
 ## 6. Einstellungen und Datenblatt
 
@@ -160,20 +179,24 @@ Links wählst du **Filament, Objektart, Priorität, Belastung, Support** und **S
 
 **Objekt-Erkennung:** Beim Laden eines Modells schlägt das Tool die Objektart vor und sagt, warum („Erkannt: … – …“). Sie ist nur eine Vorauswahl: Sobald du das Feld selbst änderst, bleibt deine Wahl, bis du ein neues Modell lädst. Erkannt wird nur, was die Form oder Datei zuverlässig verrät:
 
-- **Farbwechsel nach Höhe in der Datei:** flache Platte (höchstens 6 mm dick, mindestens 8-mal so breit wie dick) mit mindestens 5 Wechseln → **HueForge / Bildplatte**, sonst **Mehrfarbig / Gravur**,
+- **Farbwechsel nach Höhe in der Datei:** flache Platte (höchstens 6 mm dick, mindestens 8-mal so breit wie dick) mit mindestens 5 Wechseln → **Lithophane / HueForge (Bildplatte)**, sonst **Mehrfarbig / Gravur**,
 - **Teile in mehreren Slots** → Mehrfarbig / Gravur (beide Datei-Signale nur bei Projekten mit **einem** Teil; bei mehreren Teilen entscheidet nur die Form des gewählten Teils),
 - **deutliche Überhänge** (mindestens 10 % der Oberfläche über dem Schwellenwinkel) → Viele Überhänge / Freiform,
 - **dünne Wand** (mittlere Wanddicke höchstens 2,2 mm, Körper über 6 mm Höhe und hohl – Vollstäbe und Klingen zählen nicht) → Dünnwandiges Gehäuse.
 
 Halterung, Präzisionsteil, wasserdicht, Funktionsteil und die TPU-Arten sagt die Form nicht; die wählst du selbst. Grenzen: Bei offenen Netzen (z. B. ein Rohr ohne Deckel) fehlt der Vorschlag, hohle Handyhüllen in Druckausrichtung werden als dünnwandig erkannt (die TPU-Arten wählst du selbst, dann schlägt das Tool nichts vor), und „HueForge“ und „Gravur“ unterscheidet das Tool nur nach der Form – beide drucken mit feinen Schichten und Farbwechseln.
 
-**HueForge / Bildplatte:** eigene Objektart für Farbschichten-Platten (HueForge). Schichthöhe 0,08 mm, erste Schicht 0,16 mm, Füllung 100 % mit Linien, obere/untere Schichten für die feine Schichthöhe umgerechnet (Werte laut HueForge-Anleitungen, nicht an deinem Drucker geprüft). Die Farbwechsel setzt du in OrcaSlicer oder bringst sie in einer 3MF aus HueForge mit; dann übernimmt das Tool deren Schichthöhen und Wechsel (Abschnitt „Makerworld-Projekte umstellen“). Beim Einzeldüsen-Druck den Reinigungsturm in Orca ausschalten.
+**Lithophane / HueForge (Bildplatte):** eigene Objektart für Farbschichten-Platten (HueForge). Schichthöhe 0,08 mm, erste Schicht 0,16 mm, Füllung 100 % mit Linien, obere/untere Schichten für die feine Schichthöhe umgerechnet (Werte laut HueForge-Anleitungen, nicht an deinem Drucker geprüft). Die Farbwechsel setzt du in OrcaSlicer oder bringst sie in einer 3MF aus HueForge mit; dann übernimmt das Tool deren Schichthöhen und Wechsel (Abschnitt „Makerworld-Projekte umstellen“). Beim Einzeldüsen-Druck den Reinigungsturm in Orca ausschalten.
 
 **Schichthöhen aus der Datei:** Hat eine 3MF Farbwechsel nach Höhe, zeigt das Datenblatt dieselben Schichthöhen, die der Export schreibt (die der Datei), und sagt es.
 
-**Stützen:** Das Tool empfiehlt Baumstützen, wenn das Teil relevante Überhänge hat. Der Abstand zwischen Stütze und Teil entspricht einer Schichthöhe (PETG 0,05 mm mehr, weil es stärker haftet) – so halten die Stützen sicher und lassen sich trotzdem lösen.
+**Stützen:** Das Tool empfiehlt Baumstützen, wenn das Teil relevante Überhänge hat. Der Abstand zwischen Stütze und Teil entspricht einer Schichthöhe (bei PETG 0,05 mm mehr, weil es stärker haftet) – so halten die Stützen sicher und lassen sich trotzdem lösen. Bei PETG (Stufen „sicher“ und „ausgewogen“) setzt das Tool außerdem 4 obere Schnittstellenschichten mit 0,20 mm Schnittstellenabstand, damit die Unterseite glatter wird. *Bekannte Grenze:* Diese PETG-Werte sind ein Startwert nach einem rauen Echtdruck am Kobra S1 (0,30 mm Abstand, 2 Schichten, 0,50 mm Abstand) und allgemeiner PETG-Empfehlung, noch nicht per Druckvergleich bestätigt. Löst sich die Stütze danach zu schwer, den Z-Abstand im Slicer um 0,05 mm erhöhen.
 
 **Düsen-Umrechnung:** Für 0,2/0,25/0,6/0,8 mm und andere Düsenmaterialien rechnet das Tool die Werte um. Der 3MF-Export ist derzeit nur mit der **0,4-mm-Düse** möglich.
+
+**Druckplatte:** Neben der Düse wählst du die Platte (glatt/Cool Plate, Textured PEI, High Temp, Engineering). Der Export setzt den Plattentyp im Projekt und die Betttemperatur für diese Platte; ohne Auswahl bleibt der Typ aus deiner Vorlage. Dazu gibt es Hinweise zur Kombination mit dem Material (z. B. PETG auf glatter PEI: Klebestift). Das sind Erfahrungswerte, keine Messung. Platten, die laut OrcaSlicer-Profil deines Druckers für das Filament nicht vorgesehen sind, sind gesperrt (Beispiel: PLA auf der Engineering Plate). Mit gewählter Platte nimmt das Programm die Betttemperatur aus dem Orca-Profil deines Druckers (die Zeile „Heizbett“ nennt die Quelle); die Platte wird je Drucker gemerkt.
+
+**TPU an der Kobra S1:** Die ACE kann kein TPU zuführen. Das Programm meldet das bei TPU als Achtung und im Export-Dialog: Die TPU-Spule gehört an den manuellen Slot (externer Spulenhalter), nicht in einen ACE-Slot.
 
 ---
 
@@ -256,9 +279,14 @@ Ist eine Platte größer als dein Bett, erscheint ein Hinweis.
 ## 12. Grenzen und bekannte Einschränkungen
 
 - Getestet sind die Werte am **Kobra S1** mit PLA High Speed und TPU. Die **U1-Werte** sind übernommen und noch nicht am U1 gegengetestet – vorsichtig beginnen.
+- **Schrägnaht, Absatz-Glättung, Stütz-Brim** (Export): Der Export setzt die Orca-Schlüssel `seam_slope_*`, `infill_wall_overlap`, `ensure_vertical_shell_thickness`, `slow_down_layer_time` und `tree_support_brim_width`. Schrägnaht und Absatz-Glättung schaltest du im Hauptformular (Felder „Schrägnaht“ und „Absatz glätten“, je Teil) oder als Vorgabe je Filament im Editor („Naht und Übergänge“) ab; die Schrägnaht ist bei TPU aus und wirkt nicht an scharfen Kanten. Die Absatz-Glättung (nur bei Füllung unter 100 %) ist eine Heuristik: Sie mildert den Absatz durch verschiedene Dichte und Abkühlung, beseitigt ihn nicht sicher. Die Werte sind nicht mit der Orca-CLI und nicht im Druck geprüft – erst an einem Testdruck bestätigen.
+- **Je Teil:** Soll ein Teil Schrägnaht, Absatz-Glättung oder Stützen-Haftung nicht bekommen (TPU, Schalter aus, Füllung 100 %), schreibt der Export an dieses Objekt den Wert der Vorlage.
+- **Testdruck für Schrägnaht und Absatz-Glättung:** `node tools/make-testkoerper-naht.js` erzeugt in `testdaten/` den Zylinder (`naht-zylinder.stl`), den Würfel (`naht-wuerfel.stl`) und den Pilz (`uebergang-pilz.stl`, Füllung 15 %). Jeden Körper einmal mit und einmal ohne die Option („Schrägnaht“ bzw. „Absatz glätten“ im Formular) drucken und die Naht bzw. die Stelle über dem Block vergleichen.
+- **Steile Überhänge** (Feld im Hauptformular, je Teil): Bei „Automatisch“ prüft der Konfigurator Flächen über 60° (von der Senkrechten, bis 80°; ab 100 mm² und 1 % der Oberfläche). Dann ist „Überhang umkehren“ an, bei 0,4er Düse zusätzlich 0,12 mm Schichthöhe (nicht bei „Schneller Druck“ oder Schichthöhen aus der Datei; nie bei TPU und HueForge). Die Schichthöhe gilt in Orca für die ganze Platte: Braucht ein Teil die feine Schicht, bekommen alle Teile 0,12 mm (Deck- und Bodenschichten werden auf gleiche Dicke umgerechnet; Hinweis im Export-Dialog) – nicht, wenn das Hauptteil auf „Schneller Druck“ steht oder ein TPU- oder Mehrfarb-Teil im Projekt ist. Ist das Hauptteil selbst steil, gilt seine Schicht für alle. Teile ohne steilen Überhang, TPU-Teile und Teile mit „Aus“ bekommen die Umkehr als Objekt-Einstellung abgeschaltet. Ein mehrfarbiges Teil bekommt selbst nur die Umkehr, keine feinere Schicht (die Schicht eines steilen Hauptteils gilt trotzdem auch dafür). Der Stützen-Z-Abstand bleibt wie ohne Verfeinerung. Werte der Quelldatei (global oder am Objekt) bleiben stehen, auch solche aus einem eigenen früheren Export – dort hilft nur das Abschalten in Orca; die Änderungsliste im Dialog nennt eine übernommene Umkehr „aus der Datei“. Hat ein Objekt in der Quelldatei einen eigenen Wert, führt die Teiletabelle dafür keine Änderung auf. Grenzen: Dreiecke ganz im untersten Millimeter zählen nicht; Decken waagerechter Bohrungen, Kugeln (ab etwa 32 mm) und liegende Zylinder (bei 50 mm Länge ab etwa 20 mm) zählen mit, mehrere kleine Stellen werden addiert; die Mindestflächen sind gesetzt, nicht gemessen. Gedruckt verglichen ist nur die Umkehr (U1, PLA, 65°, je ein Druck: Unterseite gleichmäßiger, Kante weiter hochgebogen), **0,12 mm noch nicht**. Eine in der Quelldatei eingeschaltete Umkehr bleibt auch bei „Aus“ erhalten.
+- **STEP** wird in ein Dreiecksnetz umgewandelt (Näherung); sehr feine gekrümmte Details können gröber ausfallen als in der CAD-Datei. Farben aus STEP und STEP in ZIP-Dateien werden nicht übernommen.
 - 3MF-Export nur mit **0,4-mm-Düse** (dafür gibt es die Orca-Vorlagen).
 - Bohrlöcher werden nur erkannt, wenn sie rund sind und entlang einer Achse des Teils verlaufen (bis etwa 3° Neigung). Schräge Löcher, Sechskant-Aussparungen für Muttern und Senkungen erscheinen nicht in der Liste.
-- Die Überhang-Erkennung ist eine Geometrie-Näherung. Bei beschädigten Netzen (verdrehte Flächen) kann ein Überhang übersehen werden.
+- Die Überhang-Erkennung ist eine Geometrie-Näherung. Bei beschädigten Netzen (verdrehte Flächen) kann ein Überhang übersehen werden. Ab 100 mm² Überhang (oder 3 % der Oberfläche, je nachdem, was größer ist) gilt „Stützen nötig“; dieser Wert ist ein Erfahrungswert und nicht an vielen Modellen gemessen, in Einzelfällen kann das Tool zu früh oder zu spät melden. Eine fast waagerechte, freie Decke (über 80°) ab 50 mm² gilt immer als „Stützen nötig“, auch wenn der Überhang insgesamt klein ist; sehr kurze Brücken, die der Drucker noch überbrückt, werden dadurch ebenfalls gemeldet. Im Zweifel die Slicer-Vorschau prüfen.
 - Die **Stabilitäts-Analyse** ist eine Heuristik (Wandstärke und Schlankheit in Z), keine Festigkeitsrechnung – Bestätigung bringt nur ein Testdruck. Bekannte Lücken:
   - Steht ein Teilstück im Loch eines anderen (z. B. Stift in einem Rohr), kann die Höhe des Materials darüber zu hoch geschätzt werden; die Stelle wirkt dann schwächer, als sie ist.
   - Sehr dünne waagerechte Strukturen (dünner als 0,2 mm, bei hohen Teilen etwas mehr) werden bei der Prüfung in Z übersehen. Als dünne Wand werden sie trotzdem markiert.
@@ -270,7 +298,7 @@ Ist eine Platte größer als dein Bett, erscheint ein Hinweis.
 | Problem | Lösung |
 |---|---|
 | Fehlermeldung beim Laden nach einem Update, z. B. „… is not defined“ | Der Browser hat alte Dateien gespeichert. Einmal **Strg + F5** drücken. |
-| „Drucker antwortet nicht“ | IP prüfen (Profile → Drucker-Verbindung → Testen), Drucker eingeschaltet und im selben Netz? Das Tool muss über `Konfigurator starten.cmd` laufen. Der Kobra S1 antwortet manchmal langsam – **Vom Drucker laden** erneut klicken. |
+| „Drucker antwortet nicht“ | IP prüfen (Profile → Drucker-Verbindung → Testen), Drucker eingeschaltet und im selben Netz? Das Tool muss über `Konfigurator starten.cmd` (Linux/Mac: `konfigurator-starten.sh`) laufen. Der Kobra S1 antwortet manchmal langsam – **Vom Drucker laden** erneut klicken. |
 | „Python wurde nicht gefunden“ | Python installieren (beim Setup „Add python.exe to PATH“ anhaken) oder `index.html` direkt öffnen. |
 | Menüpunkt „3MF für OrcaSlicer“ ist grau | Zuerst ein Modell laden und die 0,4-mm-Düse wählen. |
 | Werte in Orca weichen ab | Die 3MF über **Datei → Projekt öffnen** laden (nicht als Modell importieren – dann übernimmt Orca nur die Geometrie). |

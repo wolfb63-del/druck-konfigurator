@@ -23,12 +23,28 @@ $('clear').addEventListener('click',()=>{input.value='';project=null;geom=null;o
 
 const readBytes=file=>new Promise((ok,fail)=>{const r=new FileReader();r.onload=()=>ok(new Uint8Array(r.result));r.onerror=()=>fail(r.error||Error(A_TF('Lesefehler')));r.readAsArrayBuffer(file)});
 
-// Eine oder mehrere Dateien (STL, 3MF, ZIP) → Projekt mit Teileliste
+// STEP-Lesemodul (OpenCascade als WASM, ca. 7,6 MB) erst beim ersten STEP laden. Das WASM liegt als Base64 in
+// vendor/occt-wasm.js, weil der Browser per file:// kein fetch auf Dateien erlaubt.
+let occtPromise=null;
+function loadScript(src){return new Promise((ok,fail)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>fail(Error(src+' konnte nicht geladen werden'));document.head.appendChild(s)})}
+function loadOcct(){
+  if(!occtPromise)occtPromise=(async()=>{
+    await loadScript('vendor/occt-import-js.js');await loadScript('vendor/occt-wasm.js');
+    const bin=atob(window.OCCT_WASM_B64),wasmBinary=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)wasmBinary[i]=bin.charCodeAt(i);
+    window.OCCT_WASM_B64=null;
+    return occtimportjs({wasmBinary});
+  })().catch(e=>{occtPromise=null;throw e});
+  return occtPromise;
+}
+
+// Eine oder mehrere Dateien (STL, 3MF, STEP, ZIP) → Projekt mit Teileliste
 async function loadFiles(files){
   $('fileinfo').textContent=files.length===1?A_TF('Lese {name} …',{name:files[0].name}):A_TF('Lese {n} Dateien …',{n:files.length});
   try{
     const entries=await Promise.all(files.map(async f=>({name:f.name,bytes:await readBytes(f)})));
-    const imp=importModels(entries,fflate);
+    const occt=entries.some(e=>STEP_EXT.test(e.name))?await loadOcct():null;
+    const imp=importModels(entries,fflate,occt);
     // slot: 0-basiert oder null (= Slot aus dem Export-Dialog); 3MF-Teile behalten den Slot des Designers
     const parts=imp.parts.map((p,i)=>({id:i,name:p.name,origPos:p.pos,R:IDENTITY3,geom:makeGeom(p.name,p.pos),slot:p.extruder?p.extruder-1:null,plate:p.plate||1,objectId:p.objectId||null,partId:p.partId||null,partIds:p.partIds||null,instance:p.instance||0,transform:p.transform||null,input:null}));
     showProject({name:imp.name,parts,threemf:imp.threemf,notes:imp.notes});
@@ -40,6 +56,35 @@ async function loadFiles(files){
 /* Objekt-Erkennung (js/object-detect.js): Vorauswahl mit Begründung, solange der Nutzer das Feld nicht selbst geändert hat */
 let objectTouched=false,objectBase=$('object').value;   // objectBase = Wert, den der Nutzer gewählt hat (nicht der Vorschlag)
 $('object').addEventListener('change',()=>{objectTouched=true;objectBase=$('object').value;$('objectHint').classList.add('hidden')});
+/* Vorschlags-Karte unter „Objekt“: Hinweis, dass es nur eine Einschätzung ist, was die Wahl festlegt, und zwei Wege weiter.
+   „Passt so“ übernimmt die Wahl (gilt dann als vom Nutzer bestätigt), „Anders wählen“ springt ins Feld. */
+function renderObjectHint(hint,reason,d){
+  const key=d.key;
+  const T=A_TF,t=s=>typeof tr==='function'?tr(s):s;
+  const kind=getMat($('material').value).kind,v=OBJ[key][kind==='tpu'?'tpu':'pla'];
+  const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
+  hint.textContent='';
+  hint.classList.toggle('unsure',!!d.unsure);
+  hint.appendChild(el('span','suggest-badge',t(d.unsure?'Unsicherer Vorschlag':'Automatischer Vorschlag')));
+  hint.appendChild(el('p','suggest-reason',reason));
+  if(d.unsure)hint.appendChild(el('p','suggest-unsure',t(d.unsureWhy==='multi'?'Mehrere Beschreibungen passen – prüfe die Wahl besonders.':'Der Messwert liegt nah an der Erkennungsgrenze – prüfe die Wahl besonders.')));
+  hint.appendChild(el('p','suggest-effect',T('Das legt fest: {w} Wandlinien, {t} Deckschichten, {b} Bodenschichten, {i} % Füllung. Material und Priorität passen die Werte weiter an.',{w:v.wr||v.w,t:v.t,b:v.b,i:v.ir?v.ir.replace(/\s*%$/,''):v.i})));
+  const note=t('Das ist nur eine Einschätzung aus der Form des Modells – du kennst den Einsatzzweck besser. Wähle einfach etwas anderes, wenn es nicht passt.');
+  hint.title=note;   // im Cockpit ist die Zeile ausgeblendet, der Hinweis bleibt als Tooltip
+  hint.appendChild(el('p','suggest-note',note));
+  const row=el('div','suggest-actions');
+  const ok=el('button','linkbtn',t('Passt so'));ok.type='button';
+  ok.addEventListener('click',()=>{objectTouched=true;objectBase=$('object').value;hint.classList.add('hidden')});
+  const other=el('button','linkbtn suggest-other',t('Anders wählen'));other.type='button';
+  other.addEventListener('click',()=>{$('object').focus();try{$('object').showPicker()}catch(e){/* nicht überall verfügbar */}});
+  if(d.alt&&OBJ[d.alt]){
+    const alt=el('button','linkbtn',T('Stattdessen: {obj}',{obj:t(OBJ[d.alt].label)}));alt.type='button';
+    alt.addEventListener('click',()=>{$('object').value=d.alt;$('object').dispatchEvent(new Event('change',{bubbles:true}))});   // wie von Hand gewählt: gilt als Nutzerwahl
+    row.appendChild(alt);
+  }
+  row.appendChild(ok);row.appendChild(other);hint.appendChild(row);
+  hint.classList.remove('hidden');
+}
 function suggestObject(g){
   const hint=$('objectHint');
   if(objectTouched||typeof detectObject!=='function')return;
@@ -56,8 +101,7 @@ function suggestObject(g){
   const w={obj};
   const msg={plate:()=>T('Erkannt: {obj} – flache Platte mit {n} Farbwechseln nach Höhe (wie HueForge).',{...w,n:d.n}),changes:()=>T('Erkannt: {obj} – die Datei wechselt {n}-mal nach Höhe den Extruder.',{...w,n:d.n}),
     slots:()=>T('Erkannt: {obj} – die Teile nutzen {n} verschiedene Slots.',{...w,n:d.n}),overhang:()=>T('Erkannt: {obj} – {p} % der Oberfläche hängen über {th}°.',{...w,p:A_NUM(d.ratio*100,0),th:d.th}),thin:()=>T('Erkannt: {obj} – mittlere Wanddicke etwa {mm} mm.',{...w,mm:A_NUM(d.mm,1)})}[d.why]();
-  hint.textContent=msg+' '+(typeof tr==='function'?tr('Vorschlag – du kannst das ändern.'):'Vorschlag – du kannst das ändern.');
-  hint.classList.remove('hidden');
+  renderObjectHint(hint,msg,d);
 }
 
 function showProject(p){

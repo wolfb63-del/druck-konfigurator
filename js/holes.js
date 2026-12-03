@@ -11,6 +11,20 @@ const HOLE_AXIS_TOL = 0.1;                  // |n·Achse| darunter: Wand paralle
 const HOLE_MAX_GAP_DEG = 90;                // größte Lücke im Umfang (offene Schlitze fallen raus)
 const HOLE_MIN_INWARD = 0.8;                // Normalen zeigen im Mittel so stark zur Achse
 const HOLE_MIN_TRIS = 8;
+/* Kugel-/Torus-Hohlräume: das Band mit |n·Achse| <= HOLE_AXIS_TOL um den Äquator ist lokal ein Zylinder und
+   fiel früher als „Bohrloch“ durch (Befund der Prüfung: Kugelhohlraum -> 3 Löcher). Zwei Kriterien, die
+   Löcher mit Auszugsschräge (n·Achse konstant) und mit Verrundung/Fase am Rand (n·Achse wächst mit der Höhe)
+   behalten: (a) bauchig = n·Achse fällt über die Tiefe um mehr als HOLE_BULGE_DROP (Kugel: oben zeigt die
+   Wand nach unten, unten nach oben); (b) flaches Einzelband (Tiefe < HOLE_SHALLOW_RATIO · r, nur eine
+   Facettenreihe, deshalb ohne Verlauf): am Rand muss eine Fläche steil zur Achse stehen
+   (|n·Achse| >= HOLE_RIM_MIN_AXIS, z. B. Deckfläche der Platte), sonst setzt sich die Krümmung fort.
+   Bekannte Grenze: ein Loch mit Verrundung auf beiden Seiten UND nur einer Facettenreihe ohne ebenen
+   Rand würde nach (b) verworfen. */
+const HOLE_BULGE_DROP = 0.02;
+const HOLE_SHALLOW_RATIO = 0.3;
+const HOLE_RIM_MIN_AXIS = 0.5;
+const HOLE_RIM_EPS = 1e-3;
+const HOLE_SIGN_EPS = 0.01;                 // n·Achse muss beidseitig dieses Maß überschreiten (Kugel), sonst Rundboden/Auszugsschräge
 const HOLE_RING_MM = 3;                     // Verstärkung rund um das Loch
 const HOLE_SEGMENTS = 32;                   // Zylinder des Modifikators
 // Achse → Indizes der Koordinaten (u, v quer zur Achse, w entlang)
@@ -51,13 +65,46 @@ function findHoles(geom) {
   }
   const keys = new Array(n * 3);
   const vkey = o => keys[o / 3] || (keys[o / 3] = Math.round(pos[o] * 1e4) + ',' + Math.round(pos[o + 1] * 1e4) + ',' + Math.round(pos[o + 2] * 1e4));
+  // Wandgruppe g (Elemente {t, nw}) einer Kugel oder eines Torus? Siehe Kommentar an HOLE_BULGE_DROP.
+  const steepCache = {};
+  // Eckpunkte aller Dreiecke, die steil zur Achse stehen (|n·Achse| >= HOLE_RIM_MIN_AXIS); einmal je Achse, O(n).
+  // Wandgruppen haben |n·Achse| <= HOLE_AXIS_TOL < HOLE_RIM_MIN_AXIS, gehören also nie dazu.
+  function steepVerts(iw) {
+    if (steepCache[iw]) return steepCache[iw];
+    const set = new Set();
+    for (let t = 0; t < n; t++) {
+      if (!nlen[t] || Math.abs(nrm[t * 3 + iw] / nlen[t]) < HOLE_RIM_MIN_AXIS) continue;
+      for (let v = 0; v < 3; v++) set.add(vkey(t * 9 + v * 3));
+    }
+    return (steepCache[iw] = set);
+  }
+  function isSphereBand(g, r, w0, w1, iw) {
+    const depth = w1 - w0;
+    const cw = c => (pos[c.t * 9 + iw] + pos[c.t * 9 + 3 + iw] + pos[c.t * 9 + 6 + iw]) / 3;
+    let mw = 0, mn = 0;
+    for (const c of g) { mw += cw(c); mn += c.nw; }
+    mw /= g.length; mn /= g.length;
+    let cov = 0, vw = 0, nwMin = Infinity, nwMax = -Infinity;
+    for (const c of g) { const dw = cw(c) - mw; cov += dw * (c.nw - mn); vw += dw * dw; nwMin = Math.min(nwMin, c.nw); nwMax = Math.max(nwMax, c.nw); }
+    // Kugel: n·Achse fällt über die Tiefe UND wechselt das Vorzeichen (unten zeigt die Wand nach oben, oben nach unten).
+    // Sackloch mit rundem Grund: n·Achse fällt ebenfalls, bleibt aber auf einer Seite (0 an der Wand, > 0 im Boden).
+    if (vw > 1e-12 && cov / vw * depth < -HOLE_BULGE_DROP && nwMin < -HOLE_SIGN_EPS && nwMax > HOLE_SIGN_EPS) return true;
+    if (depth >= HOLE_SHALLOW_RATIO * r) return false;
+    // flaches Band (meist eine Facettenreihe, n·Achse ohne Verlauf): braucht am Rand eine steile Fläche (nicht zur Gruppe gehörig, teilt einen Randpunkt)
+    const steep = steepVerts(iw);
+    for (const c of g) for (let v = 0; v < 3; v++) {
+      const o = c.t * 9 + v * 3, w = pos[o + iw];
+      if ((Math.abs(w - w0) < HOLE_RIM_EPS || Math.abs(w - w1) < HOLE_RIM_EPS) && steep.has(vkey(o))) return false;
+    }
+    return true;
+  }
   for (const [axis, [iu, iv, iw]] of Object.entries(HOLE_AXES)) {
     // 1) Wände parallel zur Achse
     const cand = [];
     for (let t = 0; t < n; t++) {
       const len = nlen[t];
       if (!len || Math.abs(nrm[t * 3 + iw] / len) > HOLE_AXIS_TOL) continue;
-      cand.push({ t, nu: nrm[t * 3 + iu] / len, nv: nrm[t * 3 + iv] / len });
+      cand.push({ t, nu: nrm[t * 3 + iu] / len, nv: nrm[t * 3 + iv] / len, nw: nrm[t * 3 + iw] / len });
     }
     if (cand.length < HOLE_MIN_TRIS) continue;
     // 2) Zusammenhängende Flächen (gemeinsame Eckpunkte)
@@ -93,6 +140,7 @@ function findHoles(geom) {
         angles.push(Math.atan2(-du, -dv));
       }
       if (inward / g.length < HOLE_MIN_INWARD) continue;   // Außenseite eines Zapfens, kein Loch
+      if (isSphereBand(g, fit.r, w0, w1, iw)) continue;        // Kugel-/Torus-Hohlraum, kein Loch
       arcs.push({ axis, c: [fit.cx, fit.cy], r: fit.r, w0, w1, angles });
     }
   }

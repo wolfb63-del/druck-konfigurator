@@ -4,18 +4,35 @@
 
 // Objektart „Wasserdicht / Behälter“
 const WATERTIGHT_TEMP_BOOST=5, WATERTIGHT_OUTER_FACTOR=0.7;
-function supportProfile(level,tpu){
+/* Steile Überhänge (steepOverhang in js/stl.js): feinere Schicht, damit jede Bahn weniger weit übersteht – bei 65°
+   sind es 0,26 mm je Schicht bei 0,12 mm statt 0,43 mm bei 0,2 mm (Linienbreite 0,42 mm). Nur 0,4er Düse. Gerechnet,
+   noch nicht per Druck bestätigt. */
+const STEEP_LAYER=0.12;
+/* PETG (Stufen „sicher“/„ausgewogen“): 4 obere Schnittstellenschichten, Schnittstellenabstand 0,20 mm.
+   Anlass: Druck auf der Kobra S1 (2026-11-20), Unterseite sehr rau, Stützen lösten sich leicht – mit nur 2 Schichten und
+   0,50 mm Linienabstand liegen die Bahnen über den Stützen auf Lücke. Startwert nach allgemeiner PETG-Empfehlung, noch
+   nicht per Druckvergleich bestätigt (Grenze: im HANDBUCH vermerkt). „Reduziert“/„Minimal“ bleiben absichtlich sparsam. */
+const PETG_IFACE_LAYERS=4, PETG_IFACE_GAP='0,20 mm';
+function supportProfile(level,tpu,petg){
   const p={
     safe:{angle:45,xy:tpu?'0,40 mm':'0,35 mm',iface:tpu?3:2,gap:'0,50 mm',density:tpu?'15 %':'20 %',branch:tpu?'1,5–2,0 mm':'1,0–1,5 mm',small:'Ein'},
     balanced:{angle:45,xy:tpu?'0,40 mm':'0,35 mm',iface:2,gap:'0,50 mm',density:'20 %',branch:'1,0–1,5 mm',small:'Ein'},
     reduced:{angle:50,xy:tpu?'0,45 mm':'0,40 mm',iface:1,gap:'0,60 mm',density:'15 %',branch:'1,5–2,0 mm',small:'Ein'},
     minimal:{angle:55,xy:tpu?'0,50 mm':'0,45 mm',iface:1,gap:'0,60 mm',density:'10 %',branch:'2,0 mm',small:'Aus'}
-  };return p[level]||p.balanced;
+  };
+  const r=p[level]||p.balanced;
+  return petg&&(level==='safe'||level==='balanced'||!p[level])?{...r,iface:PETG_IFACE_LAYERS,gap:PETG_IFACE_GAP}:r;
 }
 /* Z-Abstand Stütze↔Teil: eine Schichthöhe – so halten die Stützen sicher (abfallende Stützen gab es schon).
-   PETG haftet stärker am Teil → eine Stufe (0,05 mm) mehr. Unten bei TPU mindestens 0,25 mm wie in v4. */
-function supportZGap(layer,kind,tpu){
-  const top=Math.round((layer+(kind==='petg'?0.05:0))*100)/100;
+   PETG haftet stärker am Teil → Zuschlag +0,05 mm. Druckvergleich 2026-11-05 (Prüfkörper „Brücke“, je ein Teil pro Variante,
+   subjektiv bewertet): Kobra S1 mit +0,10 mm (0,30 mm) löste sich leichter, Snapmaker U1 mit +0,05 mm löste sich bereits gut.
+   2026-11-20: Echtdruck auf der Kobra S1 mit 0,30 mm → Unterseite sehr rau (löste sich leicht), daher auch dort +0,05 mm
+   (Versuch, noch nicht per Druck bestätigt). Der Zuschlag je Drucker bleibt als Tabelle erhalten, falls ein Drucker abweicht.
+   Unten bei TPU mindestens 0,25 mm wie in v4. */
+const PETG_Z_EXTRA={};
+function supportZGap(layer,kind,tpu,printerId){
+  const extra=kind==='petg'?(PETG_Z_EXTRA[printerId]??0.05):0;
+  const top=Math.round((layer+extra)*100)/100;
   return {top,bottom:tpu?Math.max(0.25,top):top};
 }
 // Untere Grenze einer Angabe wie "1,0–1,5 mm" oder "20 %" als Zahl
@@ -66,6 +83,7 @@ function buildOrcaProcessJSON(r){
   return JSON.stringify({
     type:'process',
     name:name,
+    ...(r.overhangReverse?{overhang_reverse:'1',detect_overhang_wall:'1'}:{}),
     version:'1.0.0.0',
     from:'User',
     instantiation:'true',
@@ -100,13 +118,25 @@ function orcaWarningText(r){
 }
 
 /* ================= ENGINE ================= */
+// Elefantenfußkompensation, wie sie im exportierten Projekt steht: der Konfigurator schreibt sie nicht,
+// sie kommt aus der Druckervorlage (S1/U1) oder dem Orca-Prozessprofil. Ohne Quelle: Orca-Standard.
+function elefantFootText(printer,nozD){
+  let v;
+  const t=typeof ORCA_TEMPLATES!=='undefined'?(ORCA_TEMPLATES[printer.id]||{})[nozD]:null;
+  if(t&&t.settings)v=t.settings.elefant_foot_compensation;
+  else if(printer.orca&&printer.orca.process)v=printer.orca.process.elefant_foot_compensation;
+  if(Array.isArray(v))v=v[0];
+  const n=Number(v);
+  return v!==undefined&&v!==''&&Number.isFinite(n)?String(Math.round(n*1000)/1000).replace('.',',')+' mm':'Orca-Standard';
+}
+
 // I = {printer,material,nozD,nozM,object,goal,load,support,supportLevel,thresh}
 // ctx = {getMat, settings}; geom = Ergebnis von parseSTL oder null
 function compute(I,geom,ctx){
   const printer=PRINTERS[I.printer]||PRINTERS.kobra_s1;
   const mk=I.material,o=I.object,g=I.goal,l=I.load,s=I.support,sl=I.supportLevel;
   // Beliebiger Orca-Drucker: Geschwindigkeiten, Beschleunigung und Volumenstrom höchstens so hoch wie in seinem Orca-Profil
-  const m=printer.orca&&typeof orcaLimitMaterial==='function'?orcaLimitMaterial(ctx.getMat(mk),printer.orca):ctx.getMat(mk),ob=OBJ[o],tpu=m.kind==='tpu',sp=supportProfile(sl,tpu);
+  const m=printer.orca&&typeof orcaLimitMaterial==='function'?orcaLimitMaterial(ctx.getMat(mk),printer.orca):ctx.getMat(mk),ob=OBJ[o],tpu=m.kind==='tpu',sp=supportProfile(sl,tpu,m.kind==='petg');
   const effectiveStatus=(m.status==='tested'&&!printer.testedOK)?'generic':m.status;
   const short=m.name;
   const base=Object.assign({},tpu?ob.tpu:ob.pla);
@@ -134,6 +164,14 @@ function compute(I,geom,ctx){
   if(o==='hueforge')layer=Math.min(N.lh[0],0.08);
   // Datei mit Farbwechseln nach Höhe: Schichthöhen der Datei (die Wechsel liegen auf deren Schichtgrenzen, js/colour-changes.js)
   const fileLayer=I.fileLayer&&I.fileLayer.layer>0&&I.fileLayer.first>0?I.fileLayer:null;
+  // Steile Überhänge: Umkehr einschalten, bei 0,4er Düse zusätzlich feinere Schicht (nicht bei „Schneller Druck“).
+  // TPU ist ausgenommen (nicht getestet); abschaltbar über „Steile Überhänge“.
+  const steep=geom&&typeof steepOverhang==='function'?steepOverhang(geom):null;
+  const overhangReverse=!!(steep&&steep.hit&&I.overhangMode!=='off'&&!tpu&&o!=='hueforge');
+  // Mehrfarbig ausgenommen: feinere Schichten vervielfachen die Farbwechsel
+  const steepFine=overhangReverse&&g!=='fast'&&o!=='multicolor'&&dSel==='0.4'&&!fileLayer&&layer>STEEP_LAYER;
+  const baseLayer=layer;   // der Stützen-Z-Abstand bleibt beim Wert ohne Verfeinerung, sonst haften Stützen fester
+  if(steepFine)layer=STEEP_LAYER;
   if(fileLayer)layer=fileLayer.layer;
   const firstLayer=fileLayer?fileLayer.first:o==='hueforge'?Math.round(layer*2*1000)/1000:N.fl;   // HueForge: 0,08 mm (feiner nur auf Wunsch in Orca)
 
@@ -195,6 +233,9 @@ function compute(I,geom,ctx){
   }
   if(o==='tire'&&tpu&&brim==='Nicht nötig'){brim='0–5 mm';brimNote='bei Haftungsproblemen'}
 
+  // Elefantenfuß: Wert aus Vorlage bzw. Orca-Profil des Druckers (wird nicht überschrieben, steht also so im Projekt)
+  const elefantText=elefantFootText(printer,I.nozD);
+
   // Naht
   const round=['tire','dumpling','case','decor','overhang'].includes(o);
   const seam=round?'Ausgerichtet':'Hinten';
@@ -211,12 +252,13 @@ function compute(I,geom,ctx){
     ['Beschleunigung',accelTxt,accelNote],retrRow,['Support',sup],['Brim',brim,brimNote]
   ];
 
-  const supZ=supportZGap(layer,m.kind,tpu);
+  const supZ=supportZGap(steepFine?baseLayer:layer,m.kind,tpu,I.printer);
   const ordered=[
     ['Qualität',[
       ['Schichthöhe',de(layer,2)+' mm'],['Höhe der ersten Schicht',de(firstLayer,2)+' mm'],['Linienbreite Standard',de(N.lw,2)+' mm'],['Linienbreite erste Schicht',de(N.lwf,2)+' mm'],
-      ['Linienbreite Außenwand',de(N.lwo,2)+' mm'],['Linienbreite Innenwand',de(N.lw,2)+' mm'],['Elefantenfußkompensation',enclosed?'0,15 mm':'0,1 mm'],
-      ['Nahtposition',seam],['Glätten','Keine',o==='decor'?'nur bei großen flachen Oberseiten „Obere Oberfläche“':'']]],
+      ['Linienbreite Außenwand',de(N.lwo,2)+' mm'],['Linienbreite Innenwand',de(N.lw,2)+' mm'],['Elefantenfußkompensation',elefantText],
+      ['Nahtposition',seam],['Glätten','Keine',o==='decor'?'nur bei großen flachen Oberseiten „Obere Oberfläche“':'']]
+      .concat(overhangReverse?[['Umkehren auf geraden Schichten','Ein','steile Überhänge']]:[])],
     ['Struktur',[
       ['Wandlinien',base.wr&&soft?base.wr:w],['Obere Schichten',t],['Untere Schichten',b],
       ['Fülldichte',base.ir&&soft?base.ir:inf+' %'],['Füllmuster',pattern],['Lückenfüllung','Überall']]],
@@ -277,6 +319,7 @@ function compute(I,geom,ctx){
   if(fileLayer)warn.push('<b>Schichthöhen aus der Datei:</b> Die Datei wechselt nach Höhe die Farbe. Die Wechsel liegen auf den Schichtgrenzen der Datei, deshalb bleiben Schichthöhe und erste Schicht wie dort; obere und untere Schichten sind darauf umgerechnet.');
   if(o==='hueforge')warn.push('<b>HueForge:</b> Feine Schichten (erste Schicht doppelt so dick wie die Schichthöhe) und Füllung 100 % mit Linien. Die Farbwechsel bei den Höhen, die HueForge nennt, setzt du in OrcaSlicer (Schichtfarbwechsel) oder lädst die 3MF aus HueForge – dann übernimmt das Tool ihre Schichthöhen und Wechsel. An Druckern mit nur einer Düse den Reinigungsturm ausschalten.');
   if(o==='multicolor')warn.push('<b>Mehrfarbig:</b> Jeder Farbwechsel kostet Zeit und Spülmaterial. Kleine Details in einer eigenen Farbe verursachen viele zusätzliche Wechsel. Eine größere Schichthöhe reduziert die Zahl der Wechsel.');
+  if(overhangReverse)warn.push('<b>Steile Überhänge:</b> ca. '+de(steep.area,0)+' mm² über 60°. „Überhang umkehren“ ist eingeschaltet'+(steepFine?', die Schichthöhe auf '+de(STEEP_LAYER,2)+' mm gesenkt (dauert deutlich länger)':'')+'. Abschalten unter „Steile Überhänge“. Im Testdruck mit PLA wurde die Unterseite bei 65° gleichmäßiger, die Kante bog sich trotzdem hoch.'+(steepFine?' Die feinere Schicht ist noch nicht per Druck bestätigt.':''));
   if(o==='overhang'&&!a)warn.push('<b>Freiform:</b> Zuerst die Ausrichtung prüfen. Das Modell um 10–20° zu kippen reduziert Stützen oft deutlicher als jede Parameteränderung.');
   if(o==='watertight')warn.push('<b>Wasserdicht:</b> Dicht wird ein Teil über die Wand: '+w+' Wandlinien, '+t+' / '+b+' Deck-/Bodenschichten, +'+WATERTIGHT_TEMP_BOOST+' °C und eine langsamere Außenwand sind gesetzt; im Slicer „Lückenfüllung überall“. Lüfter eher niedrig halten. PETG und ASA werden dichter als PLA. Einfache Gefäße ohne Deckel: Vasenmodus mit breiter Linie (0,6–0,8 mm) ist oft dichter. Für dauerhaften Wasserkontakt oder Druck innen mit Epoxidharz beschichten. Nicht für Trinkwasser oder Lebensmittel geeignet – nach dem Druck mit Wasser testen.');
   if(o==='thin')warn.push('<b>Dünnwandig:</b> In der Vorschau prüfen, ob schmale Wände wirklich Bahnen bekommen. Bei zu dünnen Stellen im Slicer „Dünne Wände erkennen“ aktivieren.');
@@ -284,5 +327,5 @@ function compute(I,geom,ctx){
   return {m,ob,o,g,tpu,layer,sp,rows,ordered,sup,supOn,supNeed,warn,danger,a,nozLabel,dryNeed,printer,effectiveStatus,
     nozzle,w,t,b,inf,sp_outer,sp_inner,sp_fill,dSel,top,pattern,
     // Neu seit v5 (für den 3MF-Export); tests/compare-v4.js blendet diese Felder aus.
-    maxVol,firstLayer,brim,seam,supZ};
+    maxVol,firstLayer,brim,seam,supZ,scarfOpt:I.scarfMode!=='off',stepOpt:I.stepMode!=='off',overhangReverse,steepFine};
 }

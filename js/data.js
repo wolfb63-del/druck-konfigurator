@@ -3,7 +3,7 @@
 /* ================= DATA ================= */
 // Alle Standardprofile beziehen sich auf die Werksdüse des Kobra S1: 0,4 mm gehärteter Stahl.
 // Geschwindigkeits-Arrays: [Qualität, Ausgewogen, Schnell]
-const P=(o)=>Object.assign({refD:0.4,refMat:'steel_hardened',abrasive:false,pa:null,accel:0,fanFirst:0,zhop:0.4,dry:'',notes:'',range:'',bedNote:''},o);
+const P=(o)=>Object.assign({refD:0.4,refMat:'steel_hardened',abrasive:false,pa:null,accel:0,ers:0,noSlowOuter:false,fanFirst:0,zhop:0.4,dry:'',notes:'',range:'',bedNote:''},o);
 const BUILTIN=[
  P({id:'pla_hs',name:'Anycubic PLA High Speed',kind:'pla',status:'tested',
    nozzle:[215,215,220],range:'215–230 °C',bed:50,bedNote:'Smooth Plate',maxVol:18,flow:0.96,pa:0.025,
@@ -89,7 +89,7 @@ const PRINTERS={
   kobra_s1:{
     id:'kobra_s1',label:'Anycubic Kobra S1 Combo',slicer:'OrcaSlicer',
     nozzleOptions:['steel_hardened','brass'],nozzleDefault:'steel_hardened',
-    multicolorSystem:'ace',enclosureBuiltin:true,testedOK:true
+    multicolorSystem:'ace',enclosureBuiltin:true,testedOK:true,noFlexFeeder:true   // die ACE führt kein TPU zu: nur über den manuellen Slot
   },
   snapmaker_u1:{
     id:'snapmaker_u1',label:'Snapmaker U1',slicer:'OrcaSlicer',
@@ -124,7 +124,7 @@ const OBJ={
   overhang:{label:'Freiform / Überhänge',pla:{w:2,t:4,b:4,i:15},tpu:{w:2,t:3,b:3,i:10}},
   multicolor:{label:'Mehrfarbig / Gravur',pla:{w:2,t:5,b:4,i:15},tpu:{w:2,t:4,b:3,i:10}},
   // HueForge (Farbschichten-Platte): feine Schichten, massiv, Linien – laut HueForge-Anleitung 0,16 mm erste Schicht, 0,08 mm Schichten, 100 % Füllung
-  hueforge:{label:'HueForge / Bildplatte',pla:{w:2,t:5,b:4,i:100},tpu:{w:2,t:4,b:3,i:100}},
+  hueforge:{label:'Lithophane / HueForge (Bildplatte)',pla:{w:2,t:5,b:4,i:100},tpu:{w:2,t:4,b:3,i:100}},
   tire:{label:'Reifen / Rad',soft:true,tpuOnly:true,pla:{w:3,t:4,b:4,i:20},tpu:{w:5,wr:'4–6',t:3,b:3,i:20,ir:'15–25 %'}},
   dumpling:{label:'Quetschbares Spielzeug',soft:true,tpuOnly:true,pla:{w:2,t:4,b:4,i:10},tpu:{w:2,t:3,b:3,i:5}},
   case:{label:'Flexible Hülle',soft:true,tpuOnly:true,pla:{w:2,t:4,b:4,i:15},tpu:{w:2,t:3,b:3,i:5}}
@@ -172,3 +172,6 @@ const explanations={
  'Reinigungsturm':'Turm, an dem nach dem Farbwechsel vorgedruckt wird. Stabilisiert den Düsendruck; beim Kobra S1 geht der Großteil der Spülung ohnehin in die Abfallrutsche.',
  'In Füllung spülen':'Nutzt einen Teil des Spülmaterials als Füllung im Inneren des Objekts und spart so Abfall.'
 };
+
+// true, wenn der Drucker dieses Material nur über den manuellen Slot (externe Spule) verarbeiten kann, nicht über sein Zuführsystem
+const feederProblem=(printer,kind)=>!!(printer&&printer.noFlexFeeder&&kind==='tpu');

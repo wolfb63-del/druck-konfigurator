@@ -87,3 +87,108 @@ html[data-stil="schlicht"] .lang-btn { border-color: var(--field-border); }
 .purge-row label { font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
 .purge-row select { padding: 6px 8px; border: 1px solid var(--field-border, #8c8578); border-radius: var(--r-s); background: var(--sheet); color: var(--ink); font: inherit; }
 .purge-row small { flex-basis: 100%; color: var(--ink-3); font-size: 12px; }
+
+/* Vorschlags-Karte unter „Objekt“ (js/app.js renderObjectHint): automatische Wahl klar als Vorschlag kennzeichnen */
+.suggest-card { margin-top: 8px; padding: 10px 12px; border: 1px dashed var(--accent); border-left: 4px solid var(--accent); border-radius: var(--r-m); background: var(--sheet); color: var(--ink); font-size: 13px; line-height: 1.45; }
+.suggest-card.hidden { display: none; }
+.suggest-card p { margin: 6px 0 0; }
+.suggest-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.suggest-reason { font-weight: 600; }
+.suggest-effect, .suggest-note { color: var(--ink-3); font-size: 12px; }
+.suggest-actions { display: flex; gap: 14px; margin-top: 8px; }
+.field:has(> .suggest-card:not(.hidden)) > select { border-style: dashed; border-color: var(--accent); }
+.suggest-card.unsure { border-color: var(--warn, #b26a00); }
+.suggest-card.unsure .suggest-badge { background: var(--warn, #b26a00); color: #fff; }
+.suggest-unsure { color: var(--ink); font-size: 13px; }
+.suggest-actions { flex-wrap: wrap; }
+
+/* Vorschau neben den Werten (js/dock.js): 3D-Ansicht klebt in der dritten Spalte über dem Datenblatt */
+.dock-toggle { display: none; margin-left: 14px; align-self: center; background: none; border: 1px solid var(--rule-strong); border-radius: var(--r-s); padding: 5px 10px; font: inherit; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.dock-toggle.active { border-color: var(--accent); color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); }
+@media (min-width: 1400px) { .dock-toggle { display: inline-block; } }
+.preview-dock { position: sticky; top: 0; z-index: 5; margin-bottom: 16px; padding: 8px; border: 1px solid var(--rule-strong); border-radius: var(--r-m); background: var(--sheet); box-shadow: 0 6px 18px rgba(0, 0, 0, .12); }
+.preview-dock.hidden { display: none; }
+.preview-dock .dock-head { display: flex; gap: 10px; align-items: baseline; padding: 0 2px 6px; font-size: 12px; }
+.preview-dock #stage { position: relative; inset: auto; height: min(46vh, 460px); border-radius: var(--r-s); }
+body.dock-on #tab3d { display: none; }
+
+/* Cockpit (js/dock.js, Schalter „Cockpit“, ab 1700 × 700 px): alles auf einer Seite ohne Seitenscrollen.
+   Vier Spalten: Auswahl | Modell | Vorschau | Ergebnis. Der Export-Kasten klebt oben im Ergebnis. Schmalere Fenster
+   behalten das gewohnte Layout (dort reicht die Höhe der Vorschau neben Modell und Werkzeugleisten nicht). */
+html body.cockpit #viewSettings { display: flex; flex-direction: column; padding: 10px 16px 6px; overflow: hidden; }
+html body.cockpit .sheet { flex: 1; min-height: 0; max-width: none; width: 100%; gap: 14px; grid-template-columns: 320px 340px minmax(300px, .8fr) minmax(460px, 2fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "inputs model preview result"; }
+html body.cockpit .inputs { grid-area: inputs; position: static; max-height: none; height: 100%; }
+html body.cockpit .model-col { grid-area: model; position: static; max-height: none; height: 100%; overflow-y: auto; overflow-x: hidden; }
+html body.cockpit .preview-dock { grid-area: preview; position: static; display: flex; flex-direction: column; height: 100%; margin: 0; min-height: 0; }
+html body.cockpit .preview-dock #dockBody { flex: 1; min-height: 0; }
+html body.cockpit .preview-dock #stage { height: 100%; }
+html body.cockpit .mini-view { display: none; }
+html body.cockpit .result { grid-area: result; height: 100%; overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; }
+html body.cockpit .export-cta { position: sticky; top: 0; z-index: 6; }
+html body.cockpit .footnote { flex: none; margin: 4px 0 0; font-size: 12px; }
+html body.cockpit .export-cta-text p { display: none; }
+html body.cockpit .export-cta { padding: 10px 12px; }
+
+/* Cockpit: Hilfetexte unter den Feldern entfallen (Tooltips/Handbuch), Vorschlags-Karte ohne Werte-Zeile, engere Abstände */
+html body.cockpit .inputs { gap: 10px; }
+html body.cockpit .inputs .field-hint { display: none; }
+html body.cockpit .inputs .suggest-effect, html body.cockpit .inputs .suggest-note { display: none; }
+html body.cockpit .inputs .suggest-card { padding: 8px 10px; }
+html body.cockpit .inputs .suggest-card p { margin-top: 4px; }
+
+/* Vorschau in der Seite (Spalte/Cockpit): Werkzeugleisten oben liegen im Fluss (umbrechend) statt sich zu überdecken,
+   die Überhang-Leiste bleibt unten am Bildrand. Die Maße-Zeile entfällt (Maße stehen in der Modell-Karte). */
+html body.dock-on #stage { display: flex; flex-direction: row; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; gap: 6px; padding: 8px; }
+html body.dock-on #stage canvas { position: absolute; inset: 0; z-index: 0; }
+html body.dock-on #stage .hud { position: relative; inset: auto; z-index: 1; max-width: 100%; }
+html body.dock-on #stage #controls { flex: 1 1 auto; justify-content: flex-start; }
+html body.dock-on #stage #subControls { flex-basis: 100%; align-items: flex-start; }
+html body.dock-on #stage #subControls:empty { display: none; }
+html body.dock-on #stage #ohBar { position: absolute; inset: auto 8px 8px 8px; padding: 8px 10px; }
+html body.dock-on #stage #ohBar .stats { display: none; }
+
+/* Der Cockpit-Schalter erscheint nur, wo das Cockpit greift (js/dock.js: ab 1700 × 700 px) */
+.cockpit-toggle { display: none; }
+@media (min-width: 1700px) and (min-height: 700px) { .cockpit-toggle { display: inline-block; } }
+html body.dock-on #stage #ohBar { gap: 4px; }
+html body.dock-on #stage #ohBar #ohInfo, html body.dock-on #stage #ohBar #stabInfo { display: none; }
+html body.dock-on #stage #ohBar .legend { gap: 4px 12px; font-size: 12px; }
+/* Cockpit: Dateiinfo und Teile-Umschalter der Vorschau entfallen – Name, Maße und Teileliste stehen in der Modell-Spalte */
+html body.cockpit #stage #info, html body.cockpit #stage #partSwitch3d { display: none; }
+
+/* Cockpit Schritt 2 (js/cockpit-panels.js): Statusstreifen und Schubladen im Ergebnis */
+.status-strip, .drawer-tabs { display: none; }
+html body.cockpit .status-strip { display: flex; align-items: center; gap: 8px; width: 100%; margin: 8px 0 0; padding: 7px 12px; border: 1px solid var(--ink-3); border-left-width: 4px; border-radius: var(--r-s); background: var(--sheet); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+html body.cockpit .status-strip[data-level="none"] { display: none; }
+html body.cockpit .status-strip::after { content: "›"; margin-left: auto; font-size: 18px; line-height: 1; transform: rotate(90deg); color: var(--ink-3); content: "›" / ""; }
+html body.cockpit .status-strip:hover { border-color: var(--ink); }
+html body.cockpit .status-strip:focus-visible, html body.cockpit .drawer-tabs button:focus-visible, html body.cockpit details.fold[role="tabpanel"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html body.cockpit .drawer-tabs button:hover:not([aria-selected="true"]) { color: var(--ink); background: var(--rule); }
+html body.cockpit .status-strip[data-level="ok"] { border-left-color: var(--ok); }
+html body.cockpit .status-strip[data-level="warn"] { border-left-color: var(--warn); background: var(--warn-soft); }
+html body.cockpit .status-strip[data-level="bad"] { border-left-color: var(--bad); background: var(--bad-soft); }
+html body.cockpit .drawer-tabs { display: flex; gap: 4px; margin: 14px 0 0; border-bottom: 1px solid var(--rule-strong); }
+html body.cockpit .drawer-tabs button { padding: 6px 12px; border: 1px solid transparent; border-bottom: 0; border-radius: var(--r-s) var(--r-s) 0 0; background: none; color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; }
+html body.cockpit .drawer-tabs button[aria-selected="true"] { background: var(--sheet); border-color: var(--rule-strong); color: var(--ink); font-weight: 600; box-shadow: inset 0 2px 0 var(--accent); margin-bottom: -1px; }
+html body.cockpit details.fold.drawer-off { display: none; }
+@media (prefers-contrast: more) {
+  html body.cockpit .status-strip, html body.cockpit .drawer-tabs, html body.cockpit .drawer-tabs button[aria-selected="true"] { border-color: var(--ink); }
+  html body.cockpit .drawer-tabs button { color: var(--ink); }
+}
+@media (forced-colors: active) {
+  html body.cockpit .status-strip { border-color: CanvasText; }
+  html body.cockpit .status-strip::after { color: CanvasText; }
+  html body.cockpit .drawer-tabs button[aria-selected="true"] { border-color: Highlight; border-top: 3px solid Highlight; }
+}
+html body.cockpit details.fold > summary { display: none; }
+html body.cockpit .inputs .suggest-other { display: none; }   /* die Auswahl steht direkt darüber */
+html body.cockpit .inputs .suggest-actions { margin-top: 6px; gap: 12px; }
+html body.cockpit .inputs .part-scope .eyebrow { display: none; }
+html body.cockpit .inputs .part-scope { margin: 0; padding: 6px 10px; }
+html body.cockpit .inputs .field select { padding: 6px 8px; }
+html body.cockpit .inputs .field label { margin-bottom: 3px; }
+html body.cockpit .inputs .field-links { gap: 2px 10px; }
+
+/* Begründung zur Plattenauswahl (js/panel.js refreshPlates); bleibt auch im Cockpit sichtbar */
+.plate-why { display: block; max-width: 22em; margin-top: 4px; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
+.plate-why:empty { display: none; }

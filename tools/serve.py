@@ -6,13 +6,47 @@ Aufruf: python tools/serve.py [PORT]
 """
 import functools
 import http.server
+import json
 import os
 import sys
+import threading
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import printer_scan  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+_scan_lock = threading.Lock()
+_scan_cache = {"at": 0.0, "data": {}}
+SCAN_CACHE_S = 30  # mehrere gleichzeitige Anfragen teilen sich einen Suchlauf
+
+
+def scan_printers():
+    with _scan_lock:
+        if time.time() - _scan_cache["at"] > SCAN_CACHE_S:
+            _scan_cache["data"] = printer_scan.find_printers()
+            _scan_cache["at"] = time.time()
+        return _scan_cache["data"]
+
+
 class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if self.path.split("?")[0] == "/api/printers":
+            try:
+                body = json.dumps(scan_printers()).encode()
+                self.send_response(200)
+            except Exception as err:  # noqa: BLE001 - Fehler als Antwort melden, Server läuft weiter
+                body = json.dumps({"error": str(err)}).encode()
+                self.send_response(500)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        super().do_GET()
+
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()

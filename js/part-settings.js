@@ -7,7 +7,7 @@
 // Sprachwahl (js/i18n.js); ohne sie deutsch
 const S_TF = (s, v) => typeof trf === 'function' ? trf(s, v) : s.replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? v[k] : m));
 
-const PART_FIELDS = ['material', 'object', 'goal', 'load', 'support', 'supportLevel'];
+const PART_FIELDS = ['material', 'object', 'goal', 'load', 'support', 'supportLevel', 'scarfMode', 'overhangMode', 'stepMode'];
 const formSnapshot = () => Object.fromEntries(PART_FIELDS.map(id => [id, $(id).value]));
 
 // Beim Laden: alle Teile starten mit der aktuellen Auswahl
@@ -24,10 +24,15 @@ function loadPartIntoForm(part) {
     sel.value = [...sel.options].some(o => o.value === v) ? v : (sel.options[0] || {}).value;
   }
 }
-// Aus update(): aktuelle Auswahl gehört zum gewählten Teil
+// „Alle Teile gleich“ (Schalter in der Teile-Karte): an = die Auswahl gilt für alle Teile. Der Slot bleibt je Teil.
+function syncAllParts(parts, snap) { parts.forEach(p => { p.input = { ...snap }; }); }
+
+// Aus update(): aktuelle Auswahl gehört zum gewählten Teil (bei „Alle Teile gleich“ zu allen)
 function savePartFromForm() {
   const p = project && project.parts[project.selected];
-  if (p) p.input = formSnapshot();
+  if (!p) return;
+  const snap = formSnapshot();
+  if (project.syncAll) syncAllParts(project.parts, snap); else p.input = snap;
 }
 
 // Slots des aktuellen Druckers: live vom Drucker, sonst aus der Orca-Vorlage
@@ -45,7 +50,15 @@ function renderPartScope() {
   sel.innerHTML = '<option value="">wie beim Export gewählt</option>' +
     slots.map(s => '<option value="' + s.idx + '">' + S_TF('Slot {n}', { n: s.idx + 1 }) + (s.type ? ' · ' + esc(s.type) : '') + '</option>').join('');
   sel.value = p.slot === null || p.slot === undefined || p.slot >= slots.length ? '' : String(p.slot);
+  $('partSync').checked = !!project.syncAll;
 }
+// Einschalten übernimmt die Werte des gewählten Teils für alle Teile (update() speichert über savePartFromForm)
+$('partSync').addEventListener('change', () => {
+  if (!project) return;
+  project.syncAll = $('partSync').checked;
+  update();
+  if (typeof renderHoles === 'function') renderHoles();
+});
 $('partSlot').addEventListener('change', () => {
   const p = project.parts[project.selected], v = $('partSlot').value;
   p.slot = v === '' ? null : +v;
@@ -55,7 +68,7 @@ $('partSlot').addEventListener('change', () => {
 // Je Teil ein eigenes Ergebnis; Drucker, Düse und Überhangwinkel gelten für alle
 function partJobs() {
   const base = currentInput(), ctx = { getMat, settings: store.settings };
-  return project.parts.map(p => ({ geom: p.geom, slot: p.slot ?? null, part: p, holes: p.holeGeom === p.geom ? p.holes || [] : [], r: compute({ ...base, ...(p.input || {}) }, p.geom, ctx) }));
+  return project.parts.map(p => ({ geom: p.geom, slot: p.slot ?? null, part: p, holes: p.holeGeom === p.geom ? p.holes || [] : [], r: { ...compute({ ...base, ...(p.input || {}) }, p.geom, ctx), plateType: exportPlateType() } }));
 }
 
 /* Globale Werte = erstes Teil ohne eigenen Slot (dessen Slot wählt der Dialog); haben alle Teile einen

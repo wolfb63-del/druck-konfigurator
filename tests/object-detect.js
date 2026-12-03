@@ -86,5 +86,27 @@ const rowOf = (r, label) => { const row = r.rows.find(x => x[0] === label); retu
 check('Datenblatt-Zeile "Schichthöhe / erste Schicht" zeigt die Dateihöhen (0,08 / 0,16 mm), nicht die Düsenwerte (0,20)', rowOf(rf, 'Schichthöhe / erste Schicht') === '0,08 / 0,16 mm' && rowOf(rq, 'Schichthöhe / erste Schicht') === '0,16 / 0,20 mm' && rowOf(rh, 'Schichthöhe / erste Schicht') === '0,08 / 0,16 mm', [rowOf(rf, 'Schichthöhe / erste Schicht'), rowOf(rq, 'Schichthöhe / erste Schicht'), rowOf(rh, 'Schichthöhe / erste Schicht')].join(' | '));
 check('Unvollständige Dateihöhen (erste Schicht 0) werden ignoriert', rf2.layer === 0.16 && rf2.firstLayer === 0.2);
 
+// 5. Zweitbeste Wahl und „unsicher“ (Sollwerte aus der Konstruktion: Maße, Volumina und Flächen von Hand gerechnet)
+{
+  const hohl = (a, t) => geom(box(0, 0, 0, a, a, a), box(t, t, t, a - t, a - t, a - t, true));
+  const d1 = det(plate, { colourChanges: ch(8) });
+  check('Platte 113 × 170 × 3 mit 8 Wechseln (8 ≥ 6,25, Verhältnis 37 ≥ 10): sicher, Zweitwahl Funktionsteil', d1.key === 'hueforge' && d1.unsure === false && d1.alt === 'general', JSON.stringify(d1));
+  const d2 = det(plate, { colourChanges: ch(5) });
+  check('Platte mit genau 5 Wechseln (5 < 6,25): HueForge, aber unsicher (nah an der Schwelle)', d2.key === 'hueforge' && d2.unsure === true && d2.unsureWhy === 'near', JSON.stringify(d2));
+  const d3 = det(geom(box(0, 0, 0, 48, 48, 6)), { colourChanges: ch(7) });
+  check('Platte 48 × 48 × 6 (Verhältnis 8 < 10): HueForge, unsicher', d3.key === 'hueforge' && d3.unsure === true && d3.unsureWhy === 'near', JSON.stringify(d3));
+  const d4 = det(plate, { colourChanges: ch(7), slotCount: 2 });
+  check('HueForge-Platte, zusätzlich zwei Slots: unsicher (mehrere Signale), Zweitwahl Mehrfarbig', d4.key === 'hueforge' && d4.unsure === true && d4.unsureWhy === 'multi' && d4.alt === 'multicolor', JSON.stringify(d4));
+  const d5 = det(cube, { colourChanges: ch(7), slotCount: 2 });
+  check('Würfel mit Wechseln und Slots: beides Mehrfarbig → nicht unsicher (kein anderes Objekt)', d5.key === 'multicolor' && d5.unsure === false && d5.alt === 'general', JSON.stringify(d5));
+  // Hohlwürfel 50, Wand 1: V = 125000 − 48³ = 14408, A = 6·2500 + 6·2304 = 28824, 2V/A = 0,9997 mm, Füllung 0,115
+  const d6 = det(hohl(50, 1), {});
+  check('Hohlwürfel 50 mm, Wand 1 mm (2V/A = 1,0 mm): Dünnwandig, sicher', d6 && d6.key === 'thin' && Math.abs(d6.mm - 0.9997) < 0.001 && d6.unsure === false && d6.alt === 'general', JSON.stringify(d6));
+  // Wand 1,9: V = 125000 − 46,2³ = 26388,87, A = 15000 + 6·46,2² = 27806,64, 2V/A = 1,898 mm → ×1,25 = 2,37 > 2,2
+  const d7 = det(hohl(50, 1.9), {});
+  check('Hohlwürfel 50 mm, Wand 1,9 mm (2V/A = 1,90 mm, nahe an 2,2): Dünnwandig, unsicher', d7 && d7.key === 'thin' && Math.abs(d7.mm - 1.898) < 0.005 && d7.unsure === true && d7.unsureWhy === 'near', JSON.stringify(d7));
+  check('kein Treffer bleibt null, Zweitwahl taucht nicht auf', det(cube, {}) === null);
+}
+
 console.log(pass + '/' + (pass + fail) + ' bestanden');
 process.exit(fail ? 1 : 0);

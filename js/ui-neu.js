@@ -1,7 +1,8 @@
 'use strict';
 /* Darstellung, zwei unabhängige Schalter:
    – Ansicht (Menü „Ansicht“): „original“ (nur app.css), „neu“ (Verbesserte Lesbarkeit, css/ui-neu.css) oder
-     „schlicht“ (Stil nach Apple-Prinzipien, css/ui-schlicht.css – baut auf „neu“ auf).
+     „schlicht“ (Stil nach Apple-Prinzipien, css/ui-schlicht.css) oder „retro“ (Retro 2000 mit grüner LED-Schrift,
+     css/ui-retro.css) – beide bauen auf „neu“ auf.
    – Hell/Dunkel (Knopf in der Kopfzeile): data-theme="dark" (css/ui-dunkel.css), wirkt auf jede Ansicht.
      Ohne gespeicherte Wahl folgt es der Einstellung von System/Browser (prefers-color-scheme).
    Wird im <head> geladen, damit die Attribute vor dem ersten Zeichnen stehen (kein Aufblitzen).
@@ -9,17 +10,17 @@
 const UI_KEY = 'druckKonfigurator.ui';
 const THEME_KEY = 'druckKonfigurator.theme';
 const TIP_KEY = 'druckKonfigurator.uiTip';
-const UI_MODES = ['original', 'neu', 'schlicht'];
+const UI_MODES = ['original', 'neu', 'schlicht', 'retro'];
 function readKey(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function writeKey(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ohne Speicher gilt die Wahl nur bis zum Neuladen */ } }
-function uiMode() { const m = readKey(UI_KEY); return UI_MODES.includes(m) ? m : 'neu'; }
+function uiMode() { const m = readKey(UI_KEY); return UI_MODES.includes(m) ? m : 'original'; }
 function systemDark() { try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) { return false; } }
 function uiTheme() { const t = readKey(THEME_KEY); return t === 'dark' || t === 'light' ? t : (systemDark() ? 'dark' : 'light'); }
 
 function applyUiMode(mode) {
   const d = document.documentElement.dataset;
   if (mode === 'original') delete d.ui; else d.ui = 'neu';
-  if (mode === 'schlicht') d.stil = 'schlicht'; else delete d.stil;
+  if (mode === 'schlicht' || mode === 'retro') d.stil = mode; else delete d.stil;
   setFavicon(mode !== 'original');
 }
 function applyTheme(theme) {

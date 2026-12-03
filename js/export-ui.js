@@ -25,6 +25,8 @@ function updateExportMenu(r){
 $('export3mfCta').addEventListener('click',openExportDialog);
 
 const printerHost=id=>((store.settings.printerHosts||{})[id]||'').trim();
+// Hat die Live-Abfrage den Drucker unter neuer Adresse gefunden, die Adresse merken.
+function rememberMovedHost(id,live){if(live&&live.moved){store.settings.printerHosts=Object.assign({},store.settings.printerHosts,{[id]:live.host});persist();toast(E_TF('Drucker unter neuer Adresse {host} gefunden und gespeichert',{host:live.host}))}}
 function slotKey(printerId){return 'exportSlot_'+printerId}
 function chosenSlot(){const c=document.querySelector('input[name="slot"]:checked');return c?+c.value:0}
 /* Slot-Wahl immer zeigen (gemeldet 2026-10-03): Teile aus einer 3MF bringen den Slot des Designers mit, die
@@ -78,15 +80,27 @@ function preferredSlot(tpl,r){
 
 function renderExportDialog(){
   const tpl=exportTemplate(lastResult.printer.id,lastResult.dSel);
-  const plan=dialogPlan(),r=plan.r,slot=plan.slot;
+  // Dieselbe Plattenschicht wie in der Datei (steile Überhänge), sonst widerspricht der Dialog dem Export
+  const raw=dialogPlan(),slot=raw.slot,plateH=plateLayer(raw.r,raw.jobs),r=plateH.r;
   const live=exportSlots(tpl);
-  const {extra,notes,partSlot}=slotPlan(plan.jobs,r,slot);
+  const {extra,notes,partSlot}=slotPlan(raw.jobs,r,slot);
+  const plan={...raw,r,jobs:plateH.adapt(raw.jobs)};
+  if(plateH.note)notes.push(plateH.note);
   const {settings,changes}=buildProjectSettings(tpl,r,slot,live,extra);
-  renderPartPlan(tpl,plan,partSlot,notes,settings);
+  // Wie im Export: eine Umkehr der Quelldatei bleibt an und gilt für alle Teile
+  const source=project&&project.threemf?project.threemf.settings:null,keepGlobal=sourceHasReverse(source);
+  keepSourceOverhang(settings,source,changes);
+  // Je Objekt verknüpft nur die Übernahme einer 3MF; sonst zählt jedes Teil für sich (wie build3mfFiles)
+  const msFile=project&&project.threemf&&project.threemf.zip['Metadata/model_settings.config'];
+  const ms=msFile?fflate.strFromU8(msFile):'';
+  const rowOverrides=j=>project&&project.threemf?partOverrides(settings,j,plan.jobs,keepGlobal,ms):objectOverrides(settings,j.r);
+  renderPartPlan(tpl,plan,partSlot,notes,rowOverrides);
   // Das Tool weiß ohne Belegung nicht, was im Drucker steckt: den Nutzer den passenden Slot wählen lassen
   const kinds=[...new Set(plan.jobs.filter(j=>j.slot===null).map(j=>ORCA_KIND[j.r.m.kind]||j.r.m.name))];
   $('slotHint').innerHTML=kinds.length>1?E_TF('<b>Wähle den Slot, in dem das Filament der Teile ohne eigenen Slot steckt</b> – siehe Tabelle unten.')
     :E_TF('<b>Wähle den Slot, in dem dein {kind} steckt</b> – die Werte in der Datei gelten für {kind}.',{kind:esc(kinds[0]||ORCA_KIND[r.m.kind]||r.m.name)});
+  if(plan.jobs.some(j=>feederProblem(lastResult.printer,j.r.m.kind))||feederProblem(lastResult.printer,r.m.kind))
+    $('slotHint').innerHTML=E_TF('<b>TPU nicht über die ACE:</b> Spule am manuellen Slot (externer Spulenhalter) einlegen. Der gewählte Slot trägt im Projekt nur die TPU-Werte.')+'<br>'+$('slotHint').innerHTML;
   const kind=ORCA_KIND[r.m.kind]||'PLA',s=dialogSlots(tpl)[slot];
   const warn=$('slotWarn');
   const where={live:E_TF('laut Drucker'),manual:E_TF('laut deiner Eingabe'),template:E_TF('in deiner Vorlage')}[slotSource(tpl).kind];
@@ -97,7 +111,7 @@ function renderExportDialog(){
     warn.innerHTML=E_TF('<b>Hinweis:</b> In Slot {n} steckt {where} <b>{type}</b>, gewählt ist <b>{name}</b> ({kind}). Die Werte werden trotzdem für {kind} geschrieben.',{n:slot+1,where,type:esc(s.type),name:esc(E_TR(r.m.name)),kind});
     warn.classList.remove('hidden');
   }else warn.classList.add('hidden');
-  const objCount=plan.jobs.reduce((n,j)=>n+objectOverrides(settings,j.r).length,0)*(plan.jobs.length>1?1:0);
+  const objCount=plan.jobs.reduce((n,j)=>n+rowOverrides(j).length,0)*(plan.jobs.length>1?1:0);
   $('changesTitle').textContent=objCount?E_TF('Was geändert wird ({n} Werte + {m} je Teil)',{n:changes.length,m:objCount}):E_TF('Was geändert wird ({n} Werte)',{n:changes.length});
   $('changesList').innerHTML='<table class="changes"><thead><tr><th>Einstellung</th><th>Vorlage</th><th>Neu</th></tr></thead><tbody>'+
     changes.map(c=>'<tr><td>'+esc(c.label)+'<small>'+esc(c.key)+'</small></td><td>'+esc(c.before??'–')+'</td><td><b>'+esc(c.after)+'</b></td></tr>').join('')+'</tbody></table>';
@@ -105,7 +119,7 @@ function renderExportDialog(){
 
 /* Mehrere Teile: Tabelle Teil · Slot · Filament · abweichende Werte, mit Hinweis, wenn der Slot laut
    Belegung ein anderes Filament hat. „Passend wählen“ stellt das Filament der Teile auf die Belegung um. */
-function renderPartPlan(tpl,plan,partSlot,notes,settings){
+function renderPartPlan(tpl,plan,partSlot,notes,rowOverrides){
   const multi=plan.jobs.length>1;
   $('partPlan').classList.toggle('hidden',!multi);
   // Slot-Liste nur ausblenden, wenn ausdrücklich „je Teil beibehalten“ gewählt ist und kein Teil den Standard-Slot nutzt
@@ -118,7 +132,7 @@ function renderPartPlan(tpl,plan,partSlot,notes,settings){
     plan.jobs.map(j=>{
       const si=partSlot(j),s=slots[si],bad=s&&s.type&&!slotMatchesKind(s.type,j.r.m.kind);
       if(bad)mismatch++;
-      const own=objectOverrides(settings,j.r);
+      const own=rowOverrides(j);
       return '<tr><td translate="no">'+esc(j.geom.name)+'</td><td>'+(si+1)+(j.slot===null?' <small>Standard</small>':'')+(s&&s.type?'<small>'+esc(s.type)+'</small>':'')+'</td>'+
         '<td'+(bad?' class="bad"':'')+'>'+esc(j.r.m.name)+(bad?'<small>'+E_TF('passt nicht zu {type}',{type:esc(s.type)})+'</small>':'')+'</td>'+
         '<td title="'+esc(own.map(c=>E_TR(c.label)+': '+E_TR(String(c.value))).join('\n'))+'">'+(own.length?E_TF('{n} Werte',{n:own.length}):'–')+'</td></tr>';
@@ -144,6 +158,7 @@ async function loadLiveSlots(){
   $('slotSource').textContent=E_TF('Frage {host} ab … (bis zu 16 s)',{host});$('slotReload').disabled=true;
   try{
     const live=await fetchLiveSlots(r.printer.id,host);
+    rememberMovedHost(r.printer.id,live);
     if(slotState.printer!==r.printer.id&&slotState.printer!==null)return; // Drucker inzwischen gewechselt
     slotState={printer:r.printer.id,live,note:''};
     // Hat der Nutzer schon selbst gewählt, bleibt seine Wahl – die Antwort kann Sekunden später kommen.
@@ -324,6 +339,7 @@ async function testLink(id){
   try{
     if(!IP_PATTERN.test(host))throw Error(E_TF('Bitte eine IP-Adresse wie 192.168.1.50 eintragen'));
     const live=await fetchLiveSlots(id,host);
+    if(live.moved){$('host_'+id).value=live.host}
     res.classList.add('good');
     res.textContent=E_TF('Verbunden: {list}',{list:live.slots.map((s,i)=>E_TF('Slot {n} {t}',{n:i+1,t:s.present?s.type||'?':E_TF('leer')})).join(' · ')});
   }catch(e){res.classList.add('bad');res.textContent=e.message}

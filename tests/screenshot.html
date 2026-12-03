@@ -6,6 +6,10 @@ try{if(new URLSearchParams(location.search).get('orca')){localStorage.setItem('k
 // ls=<name>: gespeicherten Zustand aus tests/_ls_<name>.json vor dem Laden setzen (synchron, damit er vor dem iframe greift)
 try{const n=new URLSearchParams(location.search).get('ls');if(n){const x=new XMLHttpRequest();x.open('GET','_ls_'+n+'.json',false);x.send();localStorage.setItem('kobraS1Konfigurator.v4',x.responseText)}}catch(e){}
 </script>
+<script>
+// ui=original|neu|schlicht|retro und theme=dark|light: Ansicht vor dem Laden setzen
+try{const p=new URLSearchParams(location.search);if(p.get('ui'))localStorage.setItem('druckKonfigurator.ui',p.get('ui'));if(p.get('theme'))localStorage.setItem('druckKonfigurator.theme',p.get('theme'));localStorage.setItem('druckKonfigurator.uiTip','1')}catch(e){}
+</script>
 <div id="errbox" style="position:fixed;bottom:0;left:0;right:0;z-index:99999;background:#300;color:#fbb;font:13px monospace;padding:4px;white-space:pre-wrap;display:none"></div>
 <iframe id="f" src="../index.html"></iframe>
 <script>
@@ -34,7 +38,9 @@ f.onload=()=>{const w=f.contentWindow,d=w.document;
   for(let i=0;i<+(q.get('partstep')||0);i++)d.querySelector('#partSwitch3d [data-part-step="1"]').click();
   if(q.get('tip'))d.querySelector('.spec .help').focus();
   if(q.get('export')){d.getElementById('export3mf').click();const s=d.querySelector('input[name="slot"][value="'+q.get('export')+'"]');if(s)s.click()}
-  if(q.get('menu'))d.querySelectorAll('.menu-btn')[+q.get('menu')].click();
+  if(q.get('cockpit'))d.getElementById('cockpitToggle').click();
+ if(q.get('click'))setTimeout(()=>d.querySelector(q.get('click')).click(),300);   // click=<Selektor>: z. B. [data-action="profiles"]
+ if(q.get('menu'))d.querySelectorAll('.menu-btn')[+q.get('menu')].click();
   if(q.get('link')){d.querySelectorAll('.menu-btn')[1].click();d.querySelector('[data-action="link"]').click()}
   // custom=dlg: Dialog „Eigenen Drucker verwenden“ zeigen; custom=1: zusätzlich templates/snapmaker_u1_0.4.3mf
   // als „eigenes Profil“ hochladen (DataTransfer statt echtem Dateidialog)

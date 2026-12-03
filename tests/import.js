@@ -161,7 +161,7 @@ for (const [name, objs, item] of [
 // 7) Fehlerfälle
 let err = '';
 try { imp([{ name: 'foto.png', bytes: new Uint8Array(4) }]); } catch (e) { err = e.message; }
-check('Falscher Dateityp meldet Fehler', /nur STL, 3MF oder ZIP/.test(err), err);
+check('Falscher Dateityp meldet Fehler', /nur STL, 3MF, STEP oder ZIP/.test(err), err);
 
 // 8) Echte Makerworld-3MF (optional)
 const mw = process.env.MW3MF;

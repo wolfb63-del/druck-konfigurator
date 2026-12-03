@@ -5,7 +5,23 @@
    Vorlage. Kein DOM-Zugriff: tests/verify-3mf.js prüft das Ergebnis mit der Orca-CLI. */
 
 const ORCA_KIND = { pla: 'PLA', petg: 'PETG', abs: 'ABS', asa: 'ASA', tpu: 'TPU' };
-const BED_TEMP_KEYS = ['hot_plate_temp', 'textured_plate_temp', 'cool_plate_temp', 'eng_plate_temp'];
+// textured_cool_plate_temp: eigenes Feld der Orca-Platte „Textured Cool Plate“ (nur in neueren Orca-Vorlagen vorhanden;
+// fehlt der Schlüssel, überspringt buildProjectSettings ihn). Ohne dieses Feld bliebe das Bett bei 40 °C.
+const BED_TEMP_KEYS = ['hot_plate_temp', 'textured_plate_temp', 'cool_plate_temp', 'eng_plate_temp', 'textured_cool_plate_temp'];
+/* Plattentyp (Auswahl „Druckplatte“): Name wie in OrcaSlicer (curr_bed_type) und das zugehörige Temperaturfeld.
+   Ohne Auswahl bleibt alles wie bisher: Plattentyp aus der Vorlage, Temperatur in allen vier Feldern. */
+const PLATE_TYPES = {
+  cool: { name: 'Cool Plate', key: 'cool_plate_temp' }, eng: { name: 'Engineering Plate', key: 'eng_plate_temp' },
+  hot: { name: 'High Temp Plate', key: 'hot_plate_temp' }, textured: { name: 'Textured PEI Plate', key: 'textured_plate_temp' }
+};
+// r.plateType setzt die Oberfläche (panel.js); unbekannte Werte gelten als „nicht gewählt“. Kein Zugriff auf die Oberfläche.
+const plateOf = r => (r && Object.prototype.hasOwnProperty.call(PLATE_TYPES, r.plateType) ? r.plateType : '');
+// Betttemperatur: Profilwert der gewählten Platte, sonst Datenblattwert des Materials
+const plateBedOf = r => {
+  const pt = plateOf(r);
+  const t = pt && typeof plateBedTemp === 'function' && r.printer ? plateBedTemp(r.printer.id, ORCA_KIND[r.m.kind] || '', r.printer.orca, pt) : null;
+  return t === null ? r.m.bed : t;
+};
 const SEAM_ORCA = { Hinten: 'back', Ausgerichtet: 'aligned' };
 const ACCEL_KEYS = [['Beschleunigung Standard', 'default_acceleration'], ['Beschleunigung Außenwand', 'outer_wall_acceleration'],
   ['Beschleunigung Innenwand', 'inner_wall_acceleration'], ['Beschleunigung massive Füllung', 'internal_solid_infill_acceleration'],
@@ -58,8 +74,35 @@ function supportChanges(r) {
     ['Astabstand', 'tree_support_branch_distance_organic', numStr(lowerNum(sp.branch))],
     ['Ast-Durchmesser', 'tree_support_branch_diameter_organic', '2']
   ];
+  // Haftung am Bett: Brim unter den Stammfüßen (statt automatisch), damit schlanke Äste nicht abkippen.
+  // Entfernbarkeit: langsamere Schnittstelle (glattere Auflage, weniger Verschmelzen mit dem Teil).
+  // Beides Startwerte ohne Orca-CLI-Prüfung, Testdruck nötig (Grenze im Handbuch).
+  if (!tpu) out.push(['Stützen-Brim automatisch', 'tree_support_auto_brim', 0], ['Stützen-Brim Breite', 'tree_support_brim_width', '4'],
+    ['Schnittstellen-Geschwindigkeit', 'support_interface_speed', numStr(Math.min(40, Number(r.sp_outer) || 40))]);
   // Gleiches Material wie das Teil (Entscheidung 2026-09-26): 0 = Filament des Objekts
   out.push(['Stützenfilament', 'support_filament', 0], ['Schnittstellenfilament', 'support_interface_filament', 0]);
+  return out;
+}
+
+/* Schrägnaht (Orca „Scarf Seam“): Die Z-Naht läuft auf einer Rampe aus statt als senkrechte Linie.
+   Nur an glatten Wänden („bedingt“), Außen- und Innenwände. Standard an, bei TPU aus (Rückzug an der
+   Rampe unzuverlässig); je Filament mit scarf=false abschaltbar.
+   Übergang Füllung → nur Wände: Der Absatz entsteht, wo dünne Wände auf dichte Schichten treffen und
+   verschieden abkühlen. Gegenmittel: mehr Überlappung Wand/Füllung, massive Schichten, wo Wände zu dünn
+   über der Füllung enden, und längere Mindestschichtzeit. Gilt nur bei Füllung < 100 %; je Filament mit
+   stepSmooth=false abschaltbar. Bekannte Grenze: Heuristik, kein Messwert; am Testdruck prüfen.
+   Rückgabe: [Beschriftung, Key, Wert, istFilamentwert]. */
+function seamAndTransitionChanges(r) {
+  const out = [];
+  if (r.m.scarf !== false && r.scarfOpt !== false && !r.tpu && r.seam !== 'random') {
+    out.push(['Schrägnaht', 'seam_slope_type', 'external'], ['Schrägnaht nur an glatten Wänden', 'seam_slope_conditional', 1],
+      ['Schrägnaht auch an Innenwänden', 'seam_slope_inner_walls', 1], ['Schrägnaht Länge', 'seam_slope_min_length', '10'],
+      ['Schrägnaht Schritte', 'seam_slope_steps', '10'], ['Nahtspalt', 'seam_gap', '0%'], ['Schrägnaht Geschwindigkeit', 'scarf_joint_speed', '100%']);
+  }
+  if (r.m.stepSmooth !== false && r.stepOpt !== false && Number(r.inf) < 100 && r.o !== 'watertight') {
+    out.push(['Überlappung Wand/Füllung', 'infill_wall_overlap', '25%'], ['Vertikale Schalendicke sicherstellen', 'ensure_vertical_shell_thickness', 'ensure_moderate'],
+      ['Mindestschichtzeit', 'slow_down_layer_time', '8', true]);
+  }
   return out;
 }
 
@@ -80,7 +123,9 @@ function plannedChanges(r, slot, liveSlots) {
   fil('Filamenttyp', 'filament_type', ORCA_KIND[r.m.kind] || 'PLA');
   fil('Düse', 'nozzle_temperature', r.nozzle);
   fil('Düse erste Schicht', 'nozzle_temperature_initial_layer', r.nozzle);
-  BED_TEMP_KEYS.forEach(k => { fil('Heizbett (' + k.replace('_temp', '') + ')', k, r.m.bed); fil('Heizbett erste Schicht (' + k.replace('_temp', '') + ')', k + '_initial_layer', r.m.bed); });
+  // Mit gewählter Platte gilt deren Temperatur aus dem Orca-Profil des Druckers (js/plate-fit.js), sonst der Datenblattwert
+  const bed = plateBedOf(r);
+  (PLATE_TYPES[plateOf(r)] ? [PLATE_TYPES[plateOf(r)].key] : BED_TEMP_KEYS).forEach(k => { fil('Heizbett (' + k.replace('_temp', '') + ')', k, bed); fil('Heizbett erste Schicht (' + k.replace('_temp', '') + ')', k + '_initial_layer', bed); });
   fil('Lüfter min.', 'fan_min_speed', r.m.fan);
   fil('Lüfter max.', 'fan_max_speed', r.m.fan);
   fil('Max. Volumenstrom', 'filament_max_volumetric_speed', numStr(r.maxVol));
@@ -114,12 +159,20 @@ function plannedChanges(r, slot, liveSlots) {
   // Beschleunigung nur, wenn das Datenblatt sie vorgibt (TPU 800 mm/s²); sonst bleibt das Werksprofil.
   // Druckbewegungen werden begrenzt, Travel und erste Schicht (500 mm/s² in den Vorlagen) bleiben.
   if (Number(r.m.accel) > 0) ACCEL_KEYS.forEach(([label, key]) => proc(label, key, numStr(r.m.accel)));
+  // Optional (Standard aus, Testdruck nötig): Extrusion Rate Smoothing glättet Volumenstromsprünge,
+  // „Außenwand nicht verlangsamen" hält die Außenwandgeschwindigkeit über die Schichten konstant.
+  if (Number(r.m.ers) > 0) proc('Extrusion Rate Smoothing', 'max_volumetric_extrusion_rate_slope', numStr(r.m.ers));
+  if (r.m.noSlowOuter) fil('Außenwand nicht verlangsamen', 'dont_slow_down_outer_wall', 1);
   proc('Stützen', 'enable_support', r.supOn ? 1 : 0);
   if (r.supOn) supportChanges(r).forEach(([label, key, v]) => proc(label, key, v));
   const [brimType, brimWidth] = orcaBrim(r.brim);
   proc('Brim', 'brim_type', brimType);
   if (brimWidth) proc('Brim-Breite', 'brim_width', brimWidth);
   if (SEAM_ORCA[r.seam]) proc('Nahtposition', 'seam_position', SEAM_ORCA[r.seam]);
+  seamAndTransitionChanges(r).forEach(([label, key, v, isFil]) => (isFil ? fil : proc)(label, key, v));
+  // Steile Überhänge (js/engine.js). Orca dreht nur mit erkannten Überhangwänden. Ohne Bedarf wird nichts geschrieben,
+  // damit ein in der Quelle gesetzter Wert stehen bleibt.
+  if (r.overhangReverse) { proc('Überhangwände erkennen', 'detect_overhang_wall', 1); proc('Überhang umkehren', 'overhang_reverse', 1); }
   if (r.o === 'watertight') {  // Lücken zwischen den Bahnen sind die typischen Undichtigkeiten
     proc('Lückenfüllung', 'gap_fill_target', 'everywhere');
     proc('Vertikale Schalendicke sicherstellen', 'ensure_vertical_shell_thickness', 'ensure_all');
@@ -142,6 +195,23 @@ function filamentSlotTypes(r, slot, liveSlots, n, extra = []) {
 
 /* extra: [{slot, r}] – weitere Slots, die Teile mit eigenem Filament belegen. Dort werden nur die
    Filamentwerte (Temperaturen, Lüfter, Fluss …) aus dem Ergebnis dieses Teils geschrieben. */
+/* Position eines Slot-Wertes in einer Filament-Liste. Orca ≤ 2.4: ein Eintrag je Slot. Orca 2.5 führt Filamentwerte
+   (Düsentemperatur, Fluss, Lüfter, Pressure Advance …) je Düsenvariante: n Einträge je Filament, hintereinander
+   (Kobra S1: 6, U1: 2; Namen in filament_extruder_variant). Orca liest für einen Slot den Eintrag der Variante, die der
+   Drucker nutzt (printer_extruder_variant, bei beiden „Direct Drive Standard“ = erste Variante des Filaments). Wer an
+   Position = Slot schreibt, trifft einen fremden Eintrag, und Orca nimmt für den Slot weiter die Preset-Werte
+   (beobachtet 2026-11-05: Kobra 250 geschrieben, 255 gedruckt). Schlüssel mit einem Eintrag je Slot bleiben unverändert. */
+function slotListIndex(settings, key, slot) {
+  const arr = settings[key], nFil = (settings.filament_settings_id || []).length;
+  if (!Array.isArray(arr) || !nFil || arr.length === nFil || arr.length % nFil) return slot;
+  const stride = arr.length / nFil;
+  const names = Array.isArray(settings.filament_extruder_variant) && settings.filament_extruder_variant.length === arr.length
+    ? settings.filament_extruder_variant.slice(slot * stride, (slot + 1) * stride) : [];
+  const want = (settings.printer_extruder_variant || [])[0];
+  const off = want ? names.indexOf(want) : -1;
+  return slot * stride + (off > 0 ? off : 0);
+}
+
 function buildProjectSettings(tpl, r, slot, liveSlots, extra = []) {
   const settings = JSON.parse(JSON.stringify(tpl.settings));
   const changes = [];
@@ -163,7 +233,7 @@ function buildProjectSettings(tpl, r, slot, liveSlots, extra = []) {
     // Kennt die Vorlage die Werte des Profils (Orca-Drucker), auch diese in den Slot übernehmen –
     // sonst rechnet die Orca-CLI mit den Werten des vorigen Profils (die Oberfläche lädt sie neu).
     const vals = tpl.filamentValues && tpl.filamentValues[String(type).toUpperCase()];
-    if (vals) for (const [k, v] of Object.entries(vals)) if (k !== 'filament_settings_id' && Array.isArray(settings[k]) && i < settings[k].length) settings[k][i] = Array.isArray(v) ? v[0] : v;
+    if (vals) for (const [k, v] of Object.entries(vals)) if (k !== 'filament_settings_id' && Array.isArray(settings[k]) && slotListIndex(settings, k, i) < settings[k].length) settings[k][slotListIndex(settings, k, i)] = Array.isArray(v) ? v[0] : v;
   });
 
   // 2) Berechnete Werte schreiben und als „geändert“ vermerken
@@ -171,28 +241,120 @@ function buildProjectSettings(tpl, r, slot, liveSlots, extra = []) {
     .filter(c => c.perSlot && c.index === e.slot)
     .map(c => ({ ...c, label: 'Slot ' + (e.slot + 1) + ': ' + c.label })));
   for (const c of [...plannedChanges(r, slot, liveSlots), ...extraFil]) {
-    if (!(c.key in settings)) continue; // Schlüssel kennt diese Orca-Version nicht → Vorlage unverändert
-    if (c.perSlot && !(c.index < settings[c.key].length)) continue; // mehr Druckerslots als in der Vorlage
-    const before = c.perSlot ? settings[c.key][c.index] : settings[c.key];
-    if (c.perSlot) settings[c.key][c.index] = c.value; else settings[c.key] = c.value;
+    // Schlüssel kennt diese Orca-Version nicht → Vorlage unverändert (Ausnahme: Werte, die Vorlagen nur weglassen)
+    if (!(c.key in settings) && !OPTIONAL_KEYS.has(c.key)) continue;
+    if (c.perSlot && !(c.index < settings.filament_settings_id.length)) continue; // mehr Druckerslots als in der Vorlage
+    const at = c.perSlot ? slotListIndex(settings, c.key, c.index) : -1;
+    if (c.perSlot && !(at < settings[c.key].length)) continue;
+    const before = c.perSlot ? settings[c.key][at] : settings[c.key];
+    if (c.perSlot) settings[c.key][at] = c.value; else settings[c.key] = c.value;
     diff[c.perSlot ? 1 + c.index : 0].add(c.key);
-    if (before !== c.value) changes.push({ label: c.label, key: c.key, before, after: c.value });
+    if (before !== c.value) changes.push({ label: c.label, key: c.key, before: before === undefined ? '(fehlt in der Vorlage)' : before, after: c.value });
+  }
+  const plateType = PLATE_TYPES[plateOf(r)];
+  if (plateType && settings.curr_bed_type !== plateType.name) {   // fehlt der Schlüssel in der Vorlage, wird er ebenfalls gesetzt und gemeldet
+    changes.push({ label: 'Druckplatte', key: 'curr_bed_type', before: typeof settings.curr_bed_type === 'string' ? settings.curr_bed_type : '(fehlt in der Vorlage)', after: plateType.name });
+    settings.curr_bed_type = plateType.name;
   }
   settings.different_settings_to_system = diff.map(s => [...s].join(';'));
   settings.inherits_group = inherits;
+  TEMPLATE_OF.set(settings, tpl.settings);
   return { settings, changes };
 }
+
+// erzeugte Projekteinstellungen → Werte der Vorlage, aus der sie entstanden sind (für Gegenwerte je Objekt)
+const TEMPLATE_OF = new WeakMap();
 
 /* Prozesswerte, die Orca je Objekt überschreiben kann (Objekt-Einstellungen). Schichthöhe, erste Schicht,
    Travel und Erste-Schicht-Geschwindigkeit gelten für die ganze Platte und bleiben global. */
 const OBJECT_KEYS = new Set(['wall_loops', 'sparse_infill_density', 'sparse_infill_pattern', 'top_shell_layers', 'bottom_shell_layers',
   'outer_wall_speed', 'inner_wall_speed', 'sparse_infill_speed', 'internal_solid_infill_speed', 'top_surface_speed', 'gap_infill_speed',
-  'enable_support', 'raft_layers', 'brim_type', 'brim_width', 'seam_position', 'gap_fill_target', 'ensure_vertical_shell_thickness']);
-const isObjectKey = k => OBJECT_KEYS.has(k) || /^(support_|tree_support_)/.test(k);
+  'enable_support', 'raft_layers', 'brim_type', 'brim_width', 'seam_position', 'gap_fill_target', 'ensure_vertical_shell_thickness', 'infill_wall_overlap']);
+// Die Umkehr-Schlüssel stehen bewusst nicht in OBJECT_KEYS: Objektwerte der Quelldatei werden nie gelöscht
+const isOverhangKey = k => k === 'overhang_reverse' || k === 'detect_overhang_wall';
+const isObjectKey = k => OBJECT_KEYS.has(k) || isOverhangKey(k) || /^(support_|tree_support_|seam_|scarf_)/.test(k);
+// Prozesswerte, die auch ohne Eintrag in der Vorlage geschrieben werden (fehlt = Orca-Standard „aus“)
+const OPTIONAL_KEYS = new Set(['overhang_reverse', 'detect_overhang_wall']);
+// Umkehr-Werte, die aus einer übernommenen 3MF erhalten bleiben
+const OVERHANG_KEYS = [['Überhang umkehren', 'overhang_reverse'], ['Nur innere Wände umkehren', 'overhang_reverse_internal_only'],
+  ['Umkehrschwelle', 'overhang_reverse_threshold'], ['Überhangwände erkennen', 'detect_overhang_wall']];
 
-// Abweichungen eines Teils von den globalen Werten → [{label, key, value}] für model_settings.config
-function objectOverrides(settings, pr) {
-  return plannedChanges(pr, 0, null).filter(c => !c.perSlot && isObjectKey(c.key) && c.key in settings && String(settings[c.key]) !== c.value);
+/* Hatte die Quelldatei „Überhang umkehren“ an, bleibt es an (gemeldet 2026-12-01: die Vorlage schaltete es aus).
+   Ändert settings und changes, die buildProjectSettings gerade neu angelegt hat. */
+function keepSourceOverhang(settings, source, changes) {
+  if (!sourceHasReverse(source)) return;
+  const diff = settings.different_settings_to_system, own = new Set(String(diff[0] || '').split(';').filter(Boolean));
+  for (const [label, key] of OVERHANG_KEYS) {
+    if (!(key in source)) continue;
+    if (key === 'detect_overhang_wall' && String(source[key]) !== '1') continue;   // ohne Erkennung wirkt die Umkehr nicht
+    own.add(key);
+    const before = settings[key];
+    if (String(before) === String(source[key])) continue;
+    settings[key] = source[key];
+    const at = changes.findIndex(c => c.key === key);
+    if (at >= 0) changes.splice(at, 1);
+    changes.push({ label: label + ' (aus der Datei)', key, before: before === undefined ? '(fehlt in der Vorlage)' : before, after: source[key] });
+  }
+  diff[0] = [...own].join(';');
+}
+
+const sourceHasReverse = source => !!source && String(source.overhang_reverse) === '1';
+
+// Kopf eines Objekts in model_settings.config (Objekt-Einstellungen vor dem ersten <part>)
+const objectHead = (ms, objectId) => (new RegExp('<object id="' + String(objectId).replace(/[^\w-]/g, '') + '"[^>]*>[\\s\\S]*?(?=<part\\b|</object>)').exec(ms) || [''])[0];
+
+/* Objekt-Einstellungen eines Teils beim Übernehmen einer 3MF (Export und Dialog). Die Orca-Einstellung gilt je
+   Objekt: Bei mehrfarbigen Objekten reicht ein Teil mit steilem Überhang. Ein Wert der Datei am Objekt bleibt.
+   Teile ohne objectId (STL) gehören nie zusammen. */
+function partOverrides(settings, j, jobs, keepGlobal, ms) {
+  const id = j.part ? j.part.objectId : null, known = id !== null && id !== undefined;
+  const reverse = !!j.r.overhangReverse || (known && jobs.some(x => x.part && x.r && x.part.objectId === id && x.r.overhangReverse));
+  const own = objectOverrides(settings, { ...j.r, overhangReverse: reverse }, keepGlobal);
+  return known && /key="overhang_reverse"/.test(objectHead(ms || '', id)) ? own.filter(c => c.key !== 'overhang_reverse') : own;
+}
+
+/* Werte, die nur unter Bedingungen geschrieben werden (Schrägnaht, Absatz-Glättung, Stützen-Haftung). Setzt das
+   Hauptteil sie global, braucht ein Teil ohne diese Bedingung am Objekt wieder den Vorlagenwert. */
+const CONDITIONAL_KEYS = [['Schrägnaht', 'seam_slope_type'], ['Nahtspalt', 'seam_gap'], ['Überlappung Wand/Füllung', 'infill_wall_overlap'],
+  ['Vertikale Schalendicke sicherstellen', 'ensure_vertical_shell_thickness'], ['Stützen-Brim automatisch', 'tree_support_auto_brim'],
+  ['Stützen-Brim Breite', 'tree_support_brim_width'], ['Schnittstellen-Geschwindigkeit', 'support_interface_speed']];
+
+function templateValues(settings, planned) {
+  const base = TEMPLATE_OF.get(settings);
+  if (!base) return [];
+  const wanted = new Set(planned.map(c => c.key));
+  return CONDITIONAL_KEYS.filter(([, key]) => key in settings && key in base && !wanted.has(key) && String(settings[key]) !== String(base[key]))
+    .map(([label, key]) => ({ label, key, value: String(base[key]), perSlot: false, index: null }));
+}
+
+// Abweichungen eines Teils von den globalen Werten → [{label, key, value}] für model_settings.config.
+// keepGlobal: die globale Umkehr stammt aus der Quelldatei und gilt dann für alle Teile.
+function objectOverrides(settings, pr, keepGlobal) {
+  const planned = plannedChanges(pr, 0, null);
+  const own = planned.filter(c => !c.perSlot && isObjectKey(c.key) && (c.key in settings || OPTIONAL_KEYS.has(c.key))
+    && String(settings[c.key]) !== c.value).concat(templateValues(settings, planned));
+  // Global an, dieses Teil braucht sie nicht (flach, TPU oder „Aus“) → am Objekt abschalten
+  if (!keepGlobal && String(settings.overhang_reverse) === '1' && !pr.overhangReverse)
+    own.push({ label: 'Überhang umkehren', key: 'overhang_reverse', value: '0', perSlot: false, index: null });
+  return own;
+}
+
+/* Die Schichthöhe gilt in Orca für die ganze Platte. Braucht irgendein Teil die feine Schicht (steile Überhänge),
+   gilt sie für alle – außer das Hauptteil steht auf „Schneller Druck“ oder im Projekt ist ein TPU- oder Mehrfarb-Teil.
+   Ist das Hauptteil selbst steil, gilt seine Schicht wie immer für alle. Nur wegen steiler Überhänge werden Deck- und
+   Bodenschichten auf die Plattenhöhe umgerechnet (gleiche Dicke). Rückgabe: neue Kopien, Eingaben bleiben. */
+function plateLayer(r, items) {
+  const wanted = items.filter(p => p.r && p.r.steepFine && p.r.layer < r.layer - 1e-9);
+  const blocked = r.g === 'fast' || [r, ...items.map(p => p.r).filter(Boolean)].some(x => x.tpu || x.o === 'multicolor');
+  const fine = blocked ? [] : wanted;
+  const layer = fine.length ? Math.min(...fine.map(p => p.r.layer)) : r.layer;
+  const active = fine.length > 0 || !!r.steepFine;
+  // Auch bei gesperrter Verfeinerung: für die feine Schicht ausgelegte Teile auf die Plattenhöhe umrechnen
+  const adapt = x => (!(active || x.steepFine) || Math.abs(x.layer - layer) < 1e-9 ? x : { ...x, layer, ...shellLayersFor(x, layer) });
+  let note = '';
+  if (fine.length) note = 'Schichthöhe ' + de(layer, 2) + ' mm gilt für alle Teile (steile Überhänge).';
+  else if (blocked && wanted.length) note = 'Steile Überhänge: Die Schichthöhe bleibt ' + de(layer, 2) + ' mm (TPU, mehrfarbig oder „Schneller Druck“ im Projekt).';
+  return { r: adapt(r), adapt: list => list.map(p => (p.r ? { ...p, r: adapt(p.r) } : p)), note };
 }
 
 const xmlEsc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
@@ -309,14 +471,29 @@ function slotPlan(items, r, slot) {
     if (!other) extra.push({ slot: ps, r: pr });
     else if (other.r.m.kind !== pr.m.kind) notes.push(p.geom.name + ': Slot ' + (ps + 1) + ' ist schon mit ' + other.r.m.name + ' belegt – es gelten dessen Filamentwerte.');
   }
+  // Platte gilt für das ganze Projekt: Teile mit anderem Material gegen die Sperre des Druckers prüfen (js/plate-fit.js)
+  const pt = PLATE_TYPES[plateOf(r)];
+  if (pt && typeof plateTemps === 'function') {
+    const seen = new Set();
+    for (const pr of [r, ...items.map(p => p.r).filter(Boolean)]) {
+      if (seen.has(pr.m.kind)) continue;
+      seen.add(pr.m.kind);
+      const ok = plateAllowed(plateTemps(pr.printer.id, ORCA_KIND[pr.m.kind] || '', pr.printer.orca), pr.printer.id);
+      if (!ok[plateOf(r)]) notes.push('Druckplatte ' + pt.name + ': für ' + pr.m.name + ' laut Orca-Profil des Druckers nicht vorgesehen (die Platte gilt für das ganze Projekt).');
+    }
+  }
   for (const p of items) if (p.r && Math.abs(p.r.layer - r.layer) > 1e-9) notes.push(p.geom.name + ': Schichthöhe ' + de(p.r.layer, 2) + ' mm empfohlen – Orca nutzt für alle Teile ' + de(r.layer, 2) + ' mm.');
   return { extra, notes, partSlot };
 }
 
 function build3mfFiles(tpl, r, parts, slot, liveSlots) {
-  const items = (Array.isArray(parts) ? parts : [parts]).map(p => p.geom ? p : { geom: p });
-  const list = items.map(p => p.geom);
-  const { extra, notes, partSlot } = slotPlan(items, r, slot);
+  const input = (Array.isArray(parts) ? parts : [parts]).map(p => p.geom ? p : { geom: p });
+  const list = input.map(p => p.geom);
+  const plateH = plateLayer(r, input);
+  r = plateH.r;
+  const { extra, notes, partSlot } = slotPlan(input, r, slot);
+  const items = plateH.adapt(input);
+  if (plateH.note) notes.push(plateH.note);
   const { settings, changes } = buildProjectSettings(tpl, r, slot, liveSlots, extra);
   const { places, plateCount } = arrangeParts(list, tpl);
   const n = list.length, title = xmlEsc(n === 1 ? list[0].name : n + ' Teile');
@@ -372,7 +549,7 @@ function plateShifts(jobs, tpl) {
 function patchObjectHead(head, extruder, own, computedKeys) {
   const setMeta = (h, key, value) => {
     const re = new RegExp('(<metadata key="' + key + '" value=")[^"]*(")');
-    return re.test(h) ? h.replace(re, '$1' + xmlEsc(value) + '$2') : h.replace(/(<object id="[^"]*">\n?)/, '$1    <metadata key="' + key + '" value="' + xmlEsc(value) + '"/>\n');
+    return re.test(h) ? h.replace(re, '$1' + xmlEsc(value) + '$2') : h.replace(/(<object id="[^"]*"[^>]*>\r?\n?)/, '$1    <metadata key="' + key + '" value="' + xmlEsc(value) + '"/>\n');
   };
   let h = setMeta(head, 'extruder', extruder);
   const ownKeys = new Set(own.map(c => c.key));
@@ -384,7 +561,7 @@ function patchObjectHead(head, extruder, own, computedKeys) {
 // Slot eines einzelnen Teils (<part id> innerhalb von <object id>) in model_settings.config setzen
 function patchPartExtruder(ms, objectId, partId, extruder) {
   const oe = String(objectId).replace(/[^\w-]/g, ''), pe = String(partId).replace(/[^\w-]/g, '');
-  return ms.replace(new RegExp('(<object id="' + oe + '">[\\s\\S]*?<part id="' + pe + '"[^>]*>)([\\s\\S]*?)(</part>)'), (all, open, body, close) => {
+  return ms.replace(new RegExp('(<object id="' + oe + '"[^>]*>[\\s\\S]*?<part id="' + pe + '"[^>]*>)([\\s\\S]*?)(</part>)'), (all, open, body, close) => {
     const re = /(<metadata key="extruder" value=")[^"]*(")/;
     if (re.test(body)) return open + body.replace(re, '$1' + extruder + '$2') + close;
     return open + '\n      <metadata key="extruder" value="' + extruder + '"/>' + body + close;
@@ -432,7 +609,7 @@ const rootObjectRe = oid => new RegExp('(<(?:\\w+:)?object\\b[^>]*\\bid="' + oid
 function holeTargetOk(root, ms, oid) {
   const unit = (/<(?:\w+:)?model\b[^>]*\bunit="([^"]+)"/.exec(root) || [])[1] || 'millimeter';
   if (unit !== 'millimeter' || !/<(?:\w+:)?model\b[^>]*\bxmlns:p="/.test(root)) return false;
-  const obj = rootObjectRe(oid).exec(root), msObj = new RegExp('<object id="' + oid + '">([\\s\\S]*?)</object>').exec(ms);
+  const obj = rootObjectRe(oid).exec(root), msObj = new RegExp('<object id="' + oid + '"[^>]*>([\\s\\S]*?)</object>').exec(ms);
   if (!obj || !msObj) return false;
   const comps = (obj[1].match(/<(?:\w+:)?component\b/g) || []).length, parts = (msObj[1].match(/<part\b/g) || []).length;
   return comps > 0 && comps === parts;
@@ -458,7 +635,7 @@ function addHoleModifiers(out, ms, items, rootPath, zipLib, notes) {
       continue;
     }
     if (!inv || refused.has(oid)) continue;
-    const msObj = (new RegExp('<object id="' + oid + '">[\\s\\S]*?</object>').exec(ms) || [''])[0];
+    const msObj = (new RegExp('<object id="' + oid + '"[^>]*>[\\s\\S]*?</object>').exec(ms) || [''])[0];
     const seen = byObject.get(oid) || byObject.set(oid, { keys: new Set(), mods: [] }).get(oid);
     for (const h of j.holes) {
       const pos = toObjectFrame(holeModifierMesh(h), inv);
@@ -484,7 +661,7 @@ function addHoleModifiers(out, ms, items, rootPath, zipLib, notes) {
     root = root.replace(rootObjectRe(oid), (all, body, close) => body + comps + close);
     const parts = mods.map(m => '    <part id="' + m.id + '" subtype="modifier_part">\n      <metadata key="name" value="' + xmlEsc(m.name) + '"/>\n      <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>\n' +
       HOLE_MOD_SETTINGS.map(([k, v]) => '      <metadata key="' + k + '" value="' + v + '"/>\n').join('') + '    </part>\n').join('');
-    ms = ms.replace(new RegExp('(<object id="' + oid + '">[\\s\\S]*?)(</object>)'), (all, body, close) => body + parts + '  ' + close);
+    ms = ms.replace(new RegExp('(<object id="' + oid + '"[^>]*>[\\s\\S]*?)(</object>)'), (all, body, close) => body + parts + '  ' + close);
   }
   out[rootPath] = zipLib.strToU8(root);
   out['3D/Objects/' + file] = zipLib.strToU8(XML_HEAD + MODEL_OPEN + ' <metadata name="BambuStudio:3mfVersion">1</metadata>\n <resources>\n' + meshes.join('') + ' </resources>\n <build/>\n</model>\n');
@@ -525,8 +702,12 @@ function withZOffset(tpl, mm) {
 /* jobs: [{geom, r, slot, part:{objectId, partId?, plate}}] wie aus partJobs(); threemf = Import-Ergebnis mit zip.
    partId: Teil eines mehrfarbigen Objekts (import.js) – dessen Slot wird am Teil selbst gesetzt. */
 function build3mfFromProject(tpl, r, jobs, slot, zipLib, liveSlots, threemf) {
-  const items = jobs.map(j => ({ ...j, plate: j.part && j.part.plate }));
-  const { extra, notes, partSlot } = slotPlan(items, r, slot);
+  const input = jobs.map(j => ({ ...j, plate: j.part && j.part.plate }));
+  const plateH = plateLayer(r, input);
+  r = plateH.r;
+  const { extra, notes, partSlot } = slotPlan(input, r, slot);
+  const items = plateH.adapt(input);
+  if (plateH.note) notes.push(plateH.note);
   const nFil = tpl.settings.filament_settings_id.length;
   items.forEach(j => { if (partSlot(j) >= nFil) notes.push(j.geom.name + ': Slot ' + (partSlot(j) + 1) + ' gibt es an deinem Drucker nicht – bitte in Orca zuweisen.'); });
   const { settings, changes } = buildProjectSettings(tpl, r, slot, liveSlots, extra.filter(e => e.slot < nFil));
@@ -549,6 +730,7 @@ function build3mfFromProject(tpl, r, jobs, slot, zipLib, liveSlots, threemf) {
       if (String(tpl.settings[key]) !== String(v)) changes.push({ label, key, before: tpl.settings[key], after: v });
     }
   }
+  keepSourceOverhang(settings, threemf.settings, changes);
   const { shifts, oversize } = plateShifts(items, tpl);
   oversize.forEach(id => notes.push('Platte ' + id + ' ist größer als dein Druckbett – in Orca prüfen.'));
 
@@ -575,7 +757,8 @@ function build3mfFromProject(tpl, r, jobs, slot, zipLib, liveSlots, threemf) {
   if (tpl.orcaVersion) out[rootPath] = zipLib.strToU8(markAsOrca(zipLib.strFromU8(out[rootPath]), tpl.orcaVersion));
 
   // Slot und eigene Werte je Objekt
-  const computedKeys = [...new Set(plannedChanges(r, 0, null).filter(c => !c.perSlot && isObjectKey(c.key)).map(c => c.key).concat([...OBJECT_KEYS], supportChanges(r).map(x => x[1])))];
+  const computedKeys = [...new Set(plannedChanges(r, 0, null).filter(c => !c.perSlot && isObjectKey(c.key)).map(c => c.key).concat([...OBJECT_KEYS], supportChanges(r).map(x => x[1])))].filter(k => !isOverhangKey(k));
+  const sourceReverse = sourceHasReverse(threemf.settings);
   const objectChanges = [];
   let ms = zipLib.strFromU8(out['Metadata/model_settings.config'] || zipLib.strToU8('<?xml version="1.0" encoding="UTF-8"?>\n<config>\n</config>\n'));
   const done = new Set(); // Objekt mit mehreren Instanzen nur einmal anpassen
@@ -583,11 +766,11 @@ function build3mfFromProject(tpl, r, jobs, slot, zipLib, liveSlots, threemf) {
     for (const pid of j.part.partId ? [j.part.partId] : j.part.partIds || []) ms = patchPartExtruder(ms, j.part.objectId, pid, Math.min(partSlot(j), nFil - 1) + 1);
     if (done.has(j.part.objectId)) continue;
     done.add(j.part.objectId);
-    const own = objectOverrides(settings, j.r);
-    if (own.length) objectChanges.push({ name: j.geom.name, changes: own });
     const esc = String(j.part.objectId).replace(/[^\w-]/g, '');
-    if (!new RegExp('<object id="' + esc + '">').test(ms)) { notes.push(j.geom.name + ': keine Objekt-Einstellungen in der 3MF – Slot und eigene Werte bitte in Orca prüfen.'); continue; }
-    ms = ms.replace(new RegExp('(<object id="' + esc + '">)([\\s\\S]*?)(?=<part\\b|</object>)'), (all, open, body) => patchObjectHead(open + body, Math.min(partSlot(j), nFil - 1) + 1, own, computedKeys));
+    const own = partOverrides(settings, j, items, sourceReverse, ms);
+    if (own.length) objectChanges.push({ name: j.geom.name, changes: own });
+    if (!new RegExp('<object id="' + esc + '"[^>]*>').test(ms)) { notes.push(j.geom.name + ': keine Objekt-Einstellungen in der 3MF – Slot und eigene Werte bitte in Orca prüfen.'); continue; }
+    ms = ms.replace(new RegExp('(<object id="' + esc + '"[^>]*>)([\\s\\S]*?)(?=<part\\b|</object>)'),(all, open, body) => patchObjectHead(open + body, Math.min(partSlot(j), nFil - 1) + 1, own, computedKeys));
   }
   ms = addHoleModifiers(out, ms, items, rootPath, zipLib, notes);
   out['Metadata/model_settings.config'] = zipLib.strToU8(ms);

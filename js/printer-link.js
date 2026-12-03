@@ -54,10 +54,32 @@ async function fetchLiveSlots(printerId, host) {
   if (!linkAvailable()) throw Error(location.protocol === 'https:'
     ? L_TF('Live-Abfrage geht in der Online-Version nicht – dafür das Tool herunterladen und über den lokalen Server starten')
     : L_TF('Live-Abfrage nur beim Start über „Konfigurator starten.cmd“ bzw. tools/serve.py (nicht per Doppelklick auf index.html)'));
+  try { return await queryWithRetry(adapter, host); }
+  catch (e) {
+    // Gespeicherte Adresse tot (z. B. nach Router-Neustart): Drucker im Netz suchen und neue Adresse probieren.
+    if (!e.retryable) throw e;
+    const found = await discoverPrinterHost(printerId);
+    if (!found || found === host) throw e;
+    const live = await queryWithRetry(adapter, found);
+    live.moved = true;  // Aufrufer speichert die neue Adresse
+    return live;
+  }
+}
+
+async function queryWithRetry(adapter, host) {
   for (let attempt = 1; ; attempt++) {
     try { return await querySlotsOnce(adapter, host); }
     catch (e) { if (attempt >= LINK_ATTEMPTS || !e.retryable) throw e; }
   }
+}
+
+// Fragt den lokalen Server (tools/serve.py), welche IP der Drucker gerade hat. null, wenn nichts gefunden/erreichbar.
+async function discoverPrinterHost(printerId) {
+  try {
+    const res = await fetch('/api/printers', { cache: 'no-store' });
+    if (!res.ok) return null;
+    return (await res.json())[printerId] || null;
+  } catch (e) { return null; }
 }
 
 async function querySlotsOnce(adapter, host) {

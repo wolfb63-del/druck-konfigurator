@@ -130,7 +130,13 @@ check('Alle Vorlagen und festen Texte haben einen englischen Eintrag', missing.l
     ['import', '3 Modifier/Hilfskörper ausgelassen (werden nicht gedruckt).', '3 modifiers/helper bodies skipped (not printed).'],
     ['import', 'Einfache 3MF ohne Orca-/Bambu-Projektdaten: nur die Form wird übernommen, wie bei einer STL.', 'Plain 3MF without Orca/Bambu project data: only the shape is imported, as with an STL.'],
     ['import', 'Die 3MF „a.3mf“ wird verwendet, 2 weitere Datei(en) ignoriert.', 'The 3MF “a.3mf” is used, 2 other file(s) ignored.'],
-    ['import', 'x.txt: nur STL, 3MF oder ZIP.', 'x.txt: only STL, 3MF or ZIP.'],
+    ['import', 'x.txt: nur STL, 3MF, STEP oder ZIP.', 'x.txt: only STL, 3MF, STEP or ZIP.'],
+    ['import', 'STEP in einer ZIP wird nicht gelesen – die STEP-Datei direkt wählen.', 'STEP inside a ZIP is not read – choose the STEP file directly.'],
+    ['import', 'a.step: STEP in ein Dreiecksnetz umgewandelt (Näherung, Abweichung ca. 0,1 % der Modellgröße).', 'a.step: STEP converted to a triangle mesh (approximation, deviation about 0.1 % of the model size).'],
+    ['import', 'a.step: 18 Körper, davon berühren oder überlappen sich einige und bleiben ein Teil → 2 Teil(e).', 'a.step: 18 bodies, some of them touch or overlap and stay one part → 2 part(s).'],
+    ['import', 'a.step: 2 Körper ohne Dreiecke übersprungen.', 'a.step: 2 bodies without triangles skipped.'],
+    ['import', 'a.step: STEP-Datei konnte nicht gelesen werden', 'a.step: STEP file could not be read'],
+    ['import', 'a.step: die STEP-Datei enthält keine Körper', 'a.step: the STEP file contains no bodies'],
     ['import', 'keine druckbaren Objekte in m.3mf', 'no printable objects in m.3mf'],
     ['import', 'Keine gültigen Dreiecke gefunden', 'No valid triangles found'],
     ['fragility', 'Dünne Wände (dünnste ≈ 0,8 mm): unter 1,6 mm (4 Linienbreiten) passen nur wenige Linien nebeneinander, mehr Wände bringen dort kaum etwas. Falls möglich die Wand im Modell auf mindestens 1,6 mm verstärken.',
@@ -140,7 +146,13 @@ check('Alle Vorlagen und festen Texte haben einen englischen Eintrag', missing.l
     ['fragility', 'Näherung aus der Geometrie, keine Festigkeitsberechnung. Die Druckeinstellungen im Tool und im 3MF bleiben unverändert – bei Bedarf selbst in OrcaSlicer anpassen.',
       'Approximation from the geometry, not a strength calculation. The print settings in the tool and in the 3MF stay unchanged – adjust them yourself in OrcaSlicer if needed.'],
     ['fragility', 'Achtung Stabilität: In dieser Lage stünde eine schmale Stelle aufrecht (direkt über dem Bett) – das Teil wird in Z schwächer und kann eher zwischen den Schichten brechen. Weniger Stützen gegen Festigkeit abwägen; bei Funktionsteilen ggf. die aktuelle Lage behalten. (Näherung)',
-      'Strength warning: in this orientation a narrow spot would stand upright (directly above the bed) – the part gets weaker in Z and is more likely to break between layers. Weigh fewer supports against strength; for functional parts, consider keeping the current orientation. (approximation)']
+      'Strength warning: in this orientation a narrow spot would stand upright (directly above the bed) – the part gets weaker in Z and is more likely to break between layers. Weigh fewer supports against strength; for functional parts, consider keeping the current orientation. (approximation)'],
+    // Prüfbefund N1: Hinweise zu defekten bzw. nach innen gewundenen Netzen (import.js, stl.js)
+    ['import', 'wuerfel.stl: Netz war nach innen gewunden (negatives Volumen), Umlaufsinn wurde gedreht.',
+      'wuerfel.stl: mesh was wound inward (negative volume), winding order was reversed.'],
+    ['import', 'Teil A: 3 ungültige Dreieck(e) (NaN/Unendlich oder falscher Eckpunktindex) verworfen.',
+      'Teil A: 3 invalid triangle(s) (NaN/infinity or wrong vertex index) discarded.'],
+    ['import', '2 ungültige Dreieck(e) (NaN/Unendlich) verworfen.', '2 invalid triangle(s) (NaN/infinity) discarded.'],
   ];
   for (const [set, de, en] of rules) {
     ctx.I18N.setLang('de');

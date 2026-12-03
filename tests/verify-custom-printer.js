@@ -13,7 +13,7 @@ const { execFileSync } = require('child_process');
 const fflate = require('../vendor/fflate.min.js');
 
 const ROOT = path.join(__dirname, '..');
-const ORCA = process.env.ORCA || 'C:\\Program Files\\OrcaSlicer\\orca-slicer.exe';
+const { runOrca } = require('../tools/plattform');
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-custom-printer-'));
 
 const ctx = vm.createContext({ console, TextDecoder });
@@ -60,7 +60,7 @@ const { bytes } = K.build3mf(tpl, r, geom, 0, fflate);
 const dir = path.join(OUT, 'custom'); fs.mkdirSync(dir);
 const file = path.join(dir, 'export.3mf'); fs.writeFileSync(file, bytes);
 try {
-  execFileSync(ORCA, ['--slice', '0', '--outputdir', dir, file], { stdio: 'pipe', timeout: 240000 });
+  runOrca(['--slice', '0', '--outputdir', dir, file], { stdio: 'pipe', timeout: 240000 });
   const gfile = fs.readdirSync(dir).find(f => f.endsWith('.gcode'));
   check(!!gfile, 'Orca-CLI hat erfolgreich gesliced');
   if (gfile) {
